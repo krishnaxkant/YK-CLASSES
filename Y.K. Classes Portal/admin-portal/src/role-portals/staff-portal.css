@@ -1,0 +1,299 @@
+@import "./student-portal.css";
+
+/* Staff-specific aesthetic enhancements */
+.staff-avatar-badge {
+  background: #10b981 !important;
+  box-shadow: 0 0 12px #10b98140 !important;
+}
+
+.staff-top-profile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.staff-name-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f4f4f5;
+}
+
+.staff-emp-code {
+  font-size: 11px;
+  color: #71717a;
+}
+
+.banner-close {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+  margin-left: auto;
+  cursor: pointer;
+}
+
+/* Attendance Sheet Modal Styles */
+.staff-attendance-controls-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 14px 0;
+}
+
+.staff-attendance-controls-grid label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #a1a1aa;
+  display: grid;
+}
+
+.staff-attendance-controls-grid input {
+  margin-top: 6px;
+  background: #09090b;
+  border: 1px solid #27272a;
+  border-radius: 8px;
+  color: #f4f4f5;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.previously-submitted-notice {
+  background: #172554;
+  border: 1px solid #1e40af;
+  color: #93c5fd;
+  font-size: 11px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  margin-bottom: 14px;
+}
+
+.attendance-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  background: #16161b;
+  border: 1px solid #202026;
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 14px;
+  text-align: center;
+}
+
+.attendance-summary-strip small {
+  font-size: 10px;
+  color: #71717a;
+  display: block;
+  text-transform: uppercase;
+}
+
+.attendance-summary-strip strong {
+  font-size: 16px;
+  color: #ffffff;
+  display: block;
+  margin-top: 2px;
+}
+
+/* Bulk Toolbar */
+.staff-bulk-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: #141418;
+  border: 1px solid #1f1f24;
+  border-radius: 8px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  color: #a1a1aa;
+}
+
+.bulk-btn-group {
+  display: flex;
+  gap: 8px;
+}
+
+.bulk-action-btn {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 5px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.bulk-present {
+  background: #064e3b;
+  color: #a7f3d0;
+  border-color: #047857;
+}
+
+.bulk-present:hover {
+  background: #047857;
+  color: #ffffff;
+}
+
+.bulk-absent {
+  background: #450a0a;
+  color: #fecaca;
+  border-color: #b91c1c;
+}
+
+.bulk-absent:hover {
+  background: #b91c1c;
+  color: #ffffff;
+}
+
+/* Roster List */
+.roster-scroll-container {
+  max-height: 380px;
+  overflow-y: auto;
+  display: grid;
+  gap: 8px;
+  padding-right: 4px;
+  margin-bottom: 16px;
+}
+
+.roster-student-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: #16161b;
+  border: 1px solid #202026;
+  border-radius: 10px;
+}
+
+.student-profile-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.roster-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #27272a;
+  color: #f4f4f5;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.student-profile-item strong {
+  font-size: 13px;
+  color: #ffffff;
+  display: block;
+}
+
+.student-profile-item small {
+  font-size: 11px;
+  color: #71717a;
+}
+
+.attendance-toggle-pair {
+  display: flex;
+  border-radius: 8px;
+  background: #09090b;
+  border: 1px solid #27272a;
+  overflow: hidden;
+  padding: 2px;
+  gap: 2px;
+}
+
+.attendance-toggle-btn {
+  border: 0;
+  background: transparent;
+  color: #71717a;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 6px 14px;
+  border-radius: 6px;
+  transition: all 0.12s ease;
+}
+
+.toggle-present.active {
+  background: #059669;
+  color: #ffffff;
+  box-shadow: 0 0 10px #05966950;
+}
+
+.toggle-absent.active {
+  background: #dc2626;
+  color: #ffffff;
+  box-shadow: 0 0 10px #dc262650;
+}
+
+.roster-footer-stats {
+  font-size: 12px;
+  color: #71717a;
+  margin-right: auto;
+}
+
+
+/* ==========================================================================
+   STAFF PORTAL LUXURY ATTENDANCE INTERFACE (9.9/10 Polish)
+   ========================================================================== */
+
+.bulk-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+.bulk-present {
+  background: linear-gradient(135deg, #065f46 0%, #047857 100%) !important;
+  border: 1px solid #059669 !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(5, 150, 105, 0.25) !important;
+}
+
+.bulk-present:hover {
+  background: linear-gradient(135deg, #047857 0%, #065f46 100%) !important;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(5, 150, 105, 0.35) !important;
+}
+
+.bulk-absent {
+  background: linear-gradient(135deg, #881337 0%, #be123c 100%) !important;
+  border: 1px solid #e11d48 !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(225, 29, 72, 0.25) !important;
+}
+
+.bulk-absent:hover {
+  background: linear-gradient(135deg, #be123c 0%, #881337 100%) !important;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(225, 29, 72, 0.35) !important;
+}
+
+.attendance-toggle-btn {
+  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+.toggle-present.active {
+  background: linear-gradient(135deg, #059669, #047857) !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 14px rgba(5, 150, 105, 0.4) !important;
+}
+
+.toggle-absent.active {
+  background: linear-gradient(135deg, #e11d48, #be123c) !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 14px rgba(225, 29, 72, 0.4) !important;
+}
+
+.roster-student-row {
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  transition: all 0.15s ease;
+}
+
+.roster-student-row:hover {
+  background: #191922 !important;
+  border-color: rgba(99, 102, 241, 0.2) !important;
+}

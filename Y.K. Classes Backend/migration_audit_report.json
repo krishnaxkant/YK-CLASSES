@@ -1,0 +1,513 @@
+{
+  "summary": {
+    "total": 57,
+    "applied": 10,
+    "partial": 17,
+    "pending": 25,
+    "internal": 5
+  },
+  "results": [
+    {
+      "file": "202611050001_initial_schema.sql",
+      "status": "APPLIED",
+      "passed": 17,
+      "total": 17
+    },
+    {
+      "file": "202611060001_acst_scholarship.sql",
+      "status": "APPLIED",
+      "passed": 2,
+      "total": 2
+    },
+    {
+      "file": "202611060002_acst_registration_rpc.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 1,
+      "failures": [
+        "RPC public.api_create_acst_application"
+      ]
+    },
+    {
+      "file": "202611060003_batch_calendar_and_acst_target.sql",
+      "status": "PARTIAL",
+      "passed": 1,
+      "total": 2,
+      "failures": [
+        "RPC public.api_create_acst_application_for_batch"
+      ]
+    },
+    {
+      "file": "202611060004_flexible_batch_dates.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 1,
+      "failures": [
+        "RPC public.api_create_acst_application_for_batch"
+      ]
+    },
+    {
+      "file": "202611070001_acst_coupon_pricing.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 1,
+      "failures": [
+        "RPC public.api_create_acst_application_for_batch_with_coupon"
+      ]
+    },
+    {
+      "file": "202611070002_acst_razorpay_checkout.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 3,
+      "failures": [
+        "RPC public.api_create_acst_payment_intent",
+        "RPC public.api_get_acst_payment_order_for_verification",
+        "RPC public.api_complete_acst_paid_registration"
+      ]
+    },
+    {
+      "file": "202611070003_admin_admission_control.sql",
+      "status": "APPLIED",
+      "passed": 2,
+      "total": 2
+    },
+    {
+      "file": "202611080001_admin_managed_acst_coupons.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 1,
+      "failures": [
+        "RPC public.api_create_acst_payment_intent"
+      ]
+    },
+    {
+      "file": "202611080002_acst_coupon_management_api.sql",
+      "status": "PARTIAL",
+      "passed": 1,
+      "total": 4,
+      "failures": [
+        "RPC public.admin_save_acst_coupon",
+        "RPC public.admin_delete_acst_coupon",
+        "RPC public.api_quote_acst_coupon"
+      ]
+    },
+    {
+      "file": "202611110001_regular_weekend_fee_plans.sql",
+      "status": "APPLIED",
+      "passed": 1,
+      "total": 1
+    },
+    {
+      "file": "202611120001_acst_analytics.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 1,
+      "failures": [
+        "RPC public.api_record_acst_payment_event"
+      ]
+    },
+    {
+      "file": "202611120001_acst_scholarship_slab_activation.sql",
+      "status": "SKIPPED_INTERNAL",
+      "details": "Private schema or data-only migration"
+    },
+    {
+      "file": "202611120002_acst_analytics_api.sql",
+      "status": "APPLIED",
+      "passed": 1,
+      "total": 1
+    },
+    {
+      "file": "202611120002_admin_acst_scholarship_api.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 2,
+      "failures": [
+        "RPC public.admin_get_acst_scholarship",
+        "RPC public.admin_save_acst_scholarship_policy"
+      ]
+    },
+    {
+      "file": "202611120003_public_acst_scholarship.sql",
+      "status": "APPLIED",
+      "passed": 1,
+      "total": 1
+    },
+    {
+      "file": "202611140001_acst_seating_publish.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 1,
+      "failures": [
+        "RPC public.admin_publish_acst_exam_session"
+      ]
+    },
+    {
+      "file": "202611140002_admin_fee_management_report.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 1,
+      "failures": [
+        "RPC public.admin_get_fee_management_report"
+      ]
+    },
+    {
+      "file": "202611140003_acst_guardian_email.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 1,
+      "failures": [
+        "RPC public.api_create_acst_payment_intent"
+      ]
+    },
+    {
+      "file": "202611140003_acst_payment_retry_reconciliation_fixed.sql",
+      "status": "APPLIED",
+      "passed": 2,
+      "total": 2
+    },
+    {
+      "file": "202611140004_acst_preview_guardian_email.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 1,
+      "failures": [
+        "RPC public.admin_get_acst_session_preview"
+      ]
+    },
+    {
+      "file": "202611140005_acst_guardian_email_notifications.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 1,
+      "failures": [
+        "RPC public.admin_publish_acst_exam_session"
+      ]
+    },
+    {
+      "file": "202611140006_acst_email_dispatcher.sql",
+      "status": "PARTIAL",
+      "passed": 1,
+      "total": 2,
+      "failures": [
+        "RPC public.service_complete_acst_email_notification"
+      ]
+    },
+    {
+      "file": "202611140007_acst_registration_confirmation.sql",
+      "status": "PARTIAL",
+      "passed": 1,
+      "total": 2,
+      "failures": [
+        "RPC public.api_complete_acst_paid_registration"
+      ]
+    },
+    {
+      "file": "202611150001_acst_completion_annual_archives.sql",
+      "status": "PARTIAL",
+      "passed": 2,
+      "total": 5,
+      "failures": [
+        "RPC public.admin_list_acst_exam_sessions",
+        "RPC public.admin_take_acst_session_completion_notices",
+        "RPC public.admin_get_acst_current_year_data"
+      ]
+    },
+    {
+      "file": "202611150002_acst_result_publishing.sql",
+      "status": "PARTIAL",
+      "passed": 2,
+      "total": 8,
+      "failures": [
+        "RPC public.admin_list_acst_result_sessions",
+        "RPC public.admin_get_acst_result_applicants",
+        "RPC public.admin_save_acst_session_results",
+        "RPC public.admin_publish_acst_session_results",
+        "RPC public.get_public_acst_result",
+        "RPC public.service_complete_acst_email_notification"
+      ]
+    },
+    {
+      "file": "202611150003_acst_result_fee_breakdown.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 1,
+      "failures": [
+        "RPC public.get_public_acst_result"
+      ]
+    },
+    {
+      "file": "202611150004_admin_results_and_cash_collection.sql",
+      "status": "PARTIAL",
+      "passed": 2,
+      "total": 6,
+      "failures": [
+        "RPC public.admin_get_acst_result_applicants",
+        "RPC public.admin_get_acst_result_by_application_number",
+        "RPC public.admin_get_acst_admission_preview",
+        "RPC public.admin_mark_installment_cash_paid"
+      ]
+    },
+    {
+      "file": "202611150005_fee_due_status_and_overdue_list.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 1,
+      "failures": [
+        "RPC public.admin_get_fee_management_report"
+      ]
+    },
+    {
+      "file": "202611150006_result_email_without_public_url.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 1,
+      "failures": [
+        "RPC public.admin_publish_acst_session_results"
+      ]
+    },
+    {
+      "file": "202611150007_student_portal_secure_login.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 3,
+      "failures": [
+        "RPC public.api_create_student_login_challenge",
+        "RPC public.api_verify_student_login_challenge",
+        "RPC public.api_complete_student_installment_payment"
+      ]
+    },
+    {
+      "file": "202611150008_admission_bundle_payment_type.sql",
+      "status": "SKIPPED_INTERNAL",
+      "details": "Private schema or data-only migration"
+    },
+    {
+      "file": "202611150009_admin_admission_transactions.sql",
+      "status": "PARTIAL",
+      "passed": 2,
+      "total": 7,
+      "failures": [
+        "RPC public.admin_prepare_admission_intent",
+        "RPC public.admin_get_admission_intent_for_payment",
+        "RPC public.admin_attach_admission_order",
+        "RPC public.admin_cancel_admission_intent",
+        "RPC public.admin_finalize_admission_intent"
+      ]
+    },
+    {
+      "file": "202611150010_admission_retry_fk_and_portal_entry_fix.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 2,
+      "failures": [
+        "RPC public.admin_prepare_admission_intent",
+        "RPC public.admin_finalize_admission_intent"
+      ]
+    },
+    {
+      "file": "202611150011_admin_fee_report_guardian_phones.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 1,
+      "failures": [
+        "RPC public.admin_get_fee_management_guardian_phones"
+      ]
+    },
+    {
+      "file": "202611160001_acst_result_selected_batch_fee_options.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 1,
+      "failures": [
+        "RPC public.admin_get_acst_result_by_application_number"
+      ]
+    },
+    {
+      "file": "202611160002_admin_student_private_details_rpc.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 1,
+      "failures": [
+        "RPC public.admin_get_student_private_details"
+      ]
+    },
+    {
+      "file": "202611160003_admin_teacher_private_details_rpc.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 1,
+      "failures": [
+        "RPC public.admin_get_teacher_private_details"
+      ]
+    },
+    {
+      "file": "202611160004_student_dob_login.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 1,
+      "failures": [
+        "RPC public.api_student_login_by_dob"
+      ]
+    },
+    {
+      "file": "202611160005_careers_resumes.sql",
+      "status": "APPLIED",
+      "passed": 1,
+      "total": 1
+    },
+    {
+      "file": "202611160006_student_dob_login_only.sql",
+      "status": "SKIPPED_INTERNAL",
+      "details": "Private schema or data-only migration"
+    },
+    {
+      "file": "202611170001_student_lifecycle_and_promotion_review.sql",
+      "status": "PARTIAL",
+      "passed": 3,
+      "total": 4,
+      "failures": [
+        "RPC public.admin_withdraw_student"
+      ]
+    },
+    {
+      "file": "202611170002_career_resumes_admin_repair.sql",
+      "status": "APPLIED",
+      "passed": 2,
+      "total": 2
+    },
+    {
+      "file": "202611170003_career_resumes_actions.sql",
+      "status": "SKIPPED_INTERNAL",
+      "details": "Private schema or data-only migration"
+    },
+    {
+      "file": "202611180001_promotion_registration_payment_type.sql",
+      "status": "SKIPPED_INTERNAL",
+      "details": "Private schema or data-only migration"
+    },
+    {
+      "file": "202611180002_admin_student_promotion_and_fees.sql",
+      "status": "PARTIAL",
+      "passed": 3,
+      "total": 6,
+      "failures": [
+        "RPC public.admin_withdraw_student",
+        "RPC public.admin_complete_student_promotion",
+        "RPC public.api_complete_student_promotion_registration_payment"
+      ]
+    },
+    {
+      "file": "202611190001_fee_receipts_bulk_cash_and_email.sql",
+      "status": "PARTIAL",
+      "passed": 3,
+      "total": 7,
+      "failures": [
+        "RPC public.create_fee_receipt_for_payment",
+        "RPC public.trg_create_fee_receipt_for_payment",
+        "RPC public.service_complete_fee_receipt_email",
+        "RPC public.admin_record_student_cash_payments"
+      ]
+    },
+    {
+      "file": "202611200001_teacher_management_and_staff_portal.sql",
+      "status": "PARTIAL",
+      "passed": 1,
+      "total": 3,
+      "failures": [
+        "RPC public.admin_create_teacher_record",
+        "RPC public.admin_set_teacher_active"
+      ]
+    },
+    {
+      "file": "202611210001_timetable_teacher_class_assignments.sql",
+      "status": "PARTIAL",
+      "passed": 1,
+      "total": 3,
+      "failures": [
+        "RPC public.admin_create_timetable_entry",
+        "RPC public.admin_set_timetable_entry_active"
+      ]
+    },
+    {
+      "file": "202611220001_attendance_and_student_notifications.sql",
+      "status": "PARTIAL",
+      "passed": 7,
+      "total": 11,
+      "failures": [
+        "RPC public.notify_timetable_entry_created",
+        "RPC public.service_complete_class_assignment_email",
+        "RPC public.teacher_save_attendance",
+        "RPC public.service_complete_attendance_email_notification"
+      ]
+    },
+    {
+      "file": "202611230001_student_reviews_and_complaints.sql",
+      "status": "APPLIED",
+      "passed": 2,
+      "total": 2
+    },
+    {
+      "file": "202611240001_faculty_meetings_and_fee_audit.sql",
+      "status": "PARTIAL",
+      "passed": 7,
+      "total": 13,
+      "failures": [
+        "RPC public.admin_create_faculty_meeting",
+        "RPC public.admin_set_faculty_meeting_status",
+        "RPC public.service_complete_faculty_meeting_email",
+        "RPC public.audit_payment_financial_change",
+        "RPC public.audit_fee_installment_financial_change",
+        "RPC public.audit_enrollment_lifecycle_change"
+      ]
+    },
+    {
+      "file": "202611250001_master_enhancements.sql",
+      "status": "PARTIAL",
+      "passed": 1,
+      "total": 2,
+      "failures": [
+        "RPC public.admin_withdraw_student"
+      ]
+    },
+    {
+      "file": "202611250002_fix_dob_login_for_fees_only.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 1,
+      "failures": [
+        "RPC public.api_student_login_by_dob"
+      ]
+    },
+    {
+      "file": "202611270001_attendance_correction_audit.sql",
+      "status": "PARTIAL",
+      "passed": 1,
+      "total": 2,
+      "failures": [
+        "RPC public.audit_attendance_record_change"
+      ]
+    },
+    {
+      "file": "202611280001_career_resumes_subject.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 1,
+      "failures": [
+        "COLUMN career_resumes.subject"
+      ]
+    },
+    {
+      "file": "202611290001_fix_acst_result_publish_seat_assignment_fk.sql",
+      "status": "PENDING",
+      "passed": 0,
+      "total": 3,
+      "failures": [
+        "RPC public.admin_unlock_acst_session_results",
+        "RPC public.admin_publish_acst_session_results",
+        "RPC public.admin_get_acst_result_by_application_number"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,952 @@
+.students-management{display:grid;gap:20px;color:#172033}.students-heading,.students-panel-head,.students-panel-head>div,.students-tools,.students-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}.students-heading h2{margin:5px 0;font-size:27px}.students-heading p{margin:0;color:#718096}.students-kicker{font-size:10px;font-weight:800;letter-spacing:.14em;color:#64748b}.students-refresh,.students-actions button{border:1px solid #dbe3ed;background:#fff;border-radius:9px;padding:9px 12px;font-weight:700;color:#26364a;cursor:pointer}.students-refresh{display:flex;align-items:center;gap:8px}.students-refresh:disabled,.students-actions button:disabled{opacity:.55;cursor:wait}.students-spin{animation:students-spin 1s linear infinite}@keyframes students-spin{to{transform:rotate(360deg)}}.students-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.students-summary-grid article,.students-panel{background:#fff;border:1px solid #e5eaf1;border-radius:14px;padding:17px;box-shadow:0 4px 18px #15243b08}.students-summary-grid span{display:block;color:#718096;font-size:12px}.students-summary-grid strong{display:block;margin-top:8px;font-size:25px}.students-panel{padding:0;overflow:hidden}.students-panel-head{padding:17px 18px;border-bottom:1px solid #edf1f5;flex-wrap:wrap}.students-panel-head h3{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:16px}.students-panel-head span{color:#718096;font-size:12px}.students-tools label{display:flex;align-items:center;gap:7px;border:1px solid #dce3ec;border-radius:8px;padding:8px 10px}.students-tools input{border:0;outline:0;min-width:210px}.students-tools select{border:1px solid #dce3ec;border-radius:8px;padding:9px;background:#fff}.students-table-wrap{overflow-x:auto}.students-table{width:100%;border-collapse:collapse;min-width:850px}.students-table th,.students-table td{text-align:left;padding:13px 15px;border-bottom:1px solid #edf1f5;vertical-align:top;font-size:13px}.students-table th{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#64748b;background:#f8fafc}.students-table td strong,.students-table td small{display:block}.students-table td small{margin-top:4px;color:#7b8798;font-size:11px}.students-due{color:#b45309}.students-status{display:inline-flex;align-items:center;padding:5px 8px;border-radius:99px;font-size:11px;font-weight:800;background:#edf5ff;color:#245b9a;text-transform:capitalize}.status-fees_only{background:#fff4df;color:#9a5a00}.status-closed,.status-rejected{background:#f1f3f6;color:#667085}.status-approved{background:#e8f7ef;color:#187347}.students-actions{justify-content:flex-start;flex-wrap:wrap}.students-actions button{font-size:11px;padding:7px 9px}.students-actions .students-danger{color:#b42318;border-color:#f0c7c4}.students-empty{padding:24px;text-align:center;color:#7b8798;font-size:13px}.promotion-list{display:grid}.promotion-list article{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 18px;border-bottom:1px solid #edf1f5}.promotion-list article>div:first-child{display:grid;gap:5px}.promotion-list small{color:#718096;font-size:12px}.students-safety-note{display:flex;align-items:flex-start;gap:8px;margin:0;color:#7a5a18;background:#fff9e9;border:1px solid #f2e4bd;border-radius:10px;padding:12px 14px;font-size:12px;line-height:1.5}.students-safety-note svg{flex:none;margin-top:1px}@media(max-width:850px){.students-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.students-panel-head{align-items:flex-start;flex-direction:column}.students-tools{width:100%;align-items:stretch;flex-direction:column}.students-tools label,.students-tools input{width:100%;min-width:0}.promotion-list article{align-items:flex-start;flex-direction:column}}@media(max-width:520px){.students-heading{align-items:flex-start;flex-direction:column}.students-summary-grid{gap:8px}.students-summary-grid article{padding:13px}.students-summary-grid strong{font-size:21px}}
+.promotion-modal-backdrop{position:fixed;inset:0;z-index:1000;background:#10182899;display:grid;place-items:center;padding:18px}.promotion-modal{width:min(560px,100%);max-height:min(92vh,850px);overflow:auto;background:#fff;border-radius:16px;padding:22px;box-shadow:0 24px 80px #10182855;display:grid;gap:13px}.promotion-modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.promotion-modal-head h3{margin:5px 0;font-size:21px}.promotion-modal-head p{margin:0;color:#667085;font-size:13px}.promotion-modal-head>button{border:0;background:#f2f4f7;border-radius:8px;width:32px;height:32px;font-size:22px;cursor:pointer}.promotion-modal>label{display:grid;gap:6px;font-size:12px;font-weight:700;color:#475467}.promotion-modal select,.promotion-modal input{width:100%;border:1px solid #d0d5dd;border-radius:8px;padding:10px;background:#fff;color:#172033}.promotion-fee-preview{display:grid;gap:8px;background:#f8fafc;border:1px solid #e4e7ec;border-radius:10px;padding:12px}.promotion-fee-preview span{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:#667085}.promotion-fee-preview strong{color:#172033}.promotion-modal-note{margin:0;color:#667085;font-size:12px;line-height:1.5}.promotion-modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}.promotion-modal-actions button{border:1px solid #d0d5dd;border-radius:8px;padding:10px 13px;background:#fff;font-weight:700;cursor:pointer}.promotion-modal-actions button:last-child{background:#087f5b;border-color:#087f5b;color:#fff}.promotion-modal-actions button:disabled{opacity:.55;cursor:not-allowed}.status-completed{background:#e7f6ec;color:#187347}
+
+/* Total Admitted Highlight */
+.stat-card.total-admitted {
+  border-color: #93c5fd;
+  background: linear-gradient(180deg, #ffffff 0%, #eff6ff 100%);
+}
+
+.stat-card.total-admitted strong {
+  color: #1d4ed8;
+}
+
+/* Class-wise Breakdown Panel */
+.students-class-breakdown-panel {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.breakdown-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  color: #1e293b;
+}
+
+.breakdown-title-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.clear-class-filter-btn {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.clear-class-filter-btn:hover {
+  background: #dbeafe;
+}
+
+.class-pills-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 900px) {
+  .class-pills-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 550px) {
+  .class-pills-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.class-pill {
+  padding: 10px 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.class-pill:hover {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+}
+
+.class-pill.active {
+  background: #eff6ff;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
+}
+
+.class-pill span {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.class-pill.active span {
+  color: #1d4ed8;
+  font-weight: 700;
+}
+
+.class-pill strong {
+  font-size: 18px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.class-pill.active strong {
+  color: #1d4ed8;
+}
+
+/* Tabs: All vs New Admissions vs Already Admitted */
+.students-tab-selector {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.students-tab-selector .tab-btn {
+  padding: 8px 16px;
+  border: 1px solid #dce4ef;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.students-tab-selector .tab-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.students-tab-selector .tab-btn.active {
+  background: #0f172a;
+  color: #ffffff;
+  border-color: #0f172a;
+}
+
+/* Move to Next Class Promote Button */
+.students-promote-btn {
+  background: #2563eb !important;
+  color: #ffffff !important;
+  border: 1px solid #1d4ed8 !important;
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 4px rgba(37, 99, 235, 0.2);
+  transition: all 0.2s ease;
+}
+
+.students-promote-btn:hover {
+  background: #1d4ed8 !important;
+  transform: translateY(-1px);
+}
+
+.mono-roll {
+  font-family: monospace;
+  font-weight: 700;
+  color: #0f172a !important;
+  background: #f1f5f9;
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.withdrawn-tag {
+  color: #dc2626 !important;
+  font-weight: 600;
+}
+
+.net-payable-highlight {
+  border-top: 1px solid #cbd5e1;
+  padding-top: 6px;
+  margin-top: 2px;
+}
+
+.net-payable-highlight strong {
+  color: #059669 !important;
+  font-size: 14px;
+}
+
+.confirm-promote-btn {
+  background: #059669 !important;
+  border-color: #059669 !important;
+  color: #ffffff !important;
+}
+
+/* =========================================================
+   MERGED COHORT & SPLIT VIEW TOGGLE
+   ========================================================= */
+
+.merged-cohort-badge-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.merged-cohort-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.merged-cohort-subtext {
+  font-size: 11px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.toggle-split-btn {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  margin-left: auto;
+}
+
+.toggle-split-btn:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+/* Modern Search Wrapper */
+.students-search-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 3px 10px;
+  min-width: 270px;
+  transition: all 0.15s ease;
+}
+
+.students-search-wrapper:focus-within {
+  background: #ffffff;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.students-search-wrapper .search-icon {
+  color: #64748b;
+  flex-shrink: 0;
+  margin-right: 6px;
+}
+
+.students-search-input {
+  border: 0 !important;
+  outline: 0 !important;
+  background: transparent !important;
+  font-size: 13px;
+  font-weight: 500;
+  color: #0f172a;
+  width: 100%;
+  padding: 6px 0;
+}
+
+.search-clear-btn {
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  transition: all 0.15s ease;
+}
+
+.search-clear-btn:hover {
+  color: #0f172a;
+  background: #e2e8f0;
+}
+
+.students-filter-select {
+  height: 38px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #f8fafc;
+  color: #0f172a;
+  cursor: pointer;
+  outline: none;
+  transition: all 0.15s ease;
+}
+
+.students-filter-select:focus {
+  border-color: #2563eb;
+  background: #ffffff;
+}
+
+/* Polished Table Rows */
+.student-info-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.student-avatar-chip {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 2px 4px rgba(15, 23, 42, 0.15);
+}
+
+.student-name-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.student-name-stack strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.student-contact-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #64748b;
+  font-size: 11px;
+}
+
+.student-class-stack,
+.student-batch-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.class-badge-pill {
+  display: inline-block;
+  padding: 3px 8px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  width: fit-content;
+}
+
+.students-promoted-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* =========================================================
+   WITHDRAWAL & REFUND SETTLEMENT MODAL
+   ========================================================= */
+
+.withdrawal-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.withdrawal-modal {
+  width: min(580px, 100%);
+  max-height: min(92vh, 850px);
+  overflow-y: auto;
+  background: #ffffff;
+  border-radius: 18px;
+  padding: 26px 28px;
+  box-shadow: 0 25px 60px rgba(15, 23, 42, 0.25);
+  border: 1px solid #e2e8f0;
+}
+
+.withdrawal-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  border-bottom: 1px solid #f1f5f9;
+  padding-bottom: 16px;
+  margin-bottom: 18px;
+}
+
+.withdrawal-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.withdrawal-head-title h3 {
+  margin: 6px 0 2px;
+  font-size: 20px;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.4px;
+}
+
+.withdrawal-head-title p {
+  margin: 0;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.withdrawal-close-btn {
+  border: 0;
+  background: #f1f5f9;
+  color: #475569;
+  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.withdrawal-close-btn:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.withdrawal-modal-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.withdrawal-meta-card {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 16px;
+}
+
+.withdrawal-meta-card .meta-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.withdrawal-meta-card .meta-col span {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.withdrawal-meta-card .meta-col strong {
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.withdrawal-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  margin-bottom: 16px;
+}
+
+.withdrawal-alert.warning {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+}
+
+.withdrawal-alert.info {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+}
+
+.withdrawal-input-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.withdrawal-input-group label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.withdrawal-input-group textarea {
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: #0f172a;
+  resize: vertical;
+  outline: none;
+  font-family: inherit;
+  transition: all 0.15s ease;
+}
+
+.withdrawal-input-group textarea:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.refund-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.refund-help {
+  font-size: 11px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.withdrawal-amount-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.withdrawal-amount-wrapper .currency-prefix {
+  position: absolute;
+  left: 12px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #64748b;
+  pointer-events: none;
+}
+
+.withdrawal-amount-wrapper input {
+  width: 100%;
+  padding: 10px 14px 10px 28px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #0f172a;
+  outline: none;
+  transition: all 0.15s ease;
+}
+
+.withdrawal-amount-wrapper input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.refund-quick-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.refund-chip {
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.refund-chip:hover {
+  background: #e2e8f0;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+.refund-chip.active {
+  background: #eff6ff;
+  border-color: #3b82f6;
+  color: #1d4ed8;
+  font-weight: 700;
+}
+
+.withdrawal-refund-preview {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 20px;
+}
+
+.refund-preview-content {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.refund-preview-content strong {
+  display: block;
+  font-size: 13px;
+  color: #0f172a;
+  margin-bottom: 2px;
+}
+
+.refund-preview-content p {
+  margin: 0;
+  color: #64748b;
+}
+
+.withdrawal-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.withdrawal-btn-cancel {
+  padding: 10px 18px;
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.withdrawal-btn-cancel:hover:not(:disabled) {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.withdrawal-btn-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  background: #dc2626;
+  color: #ffffff;
+  border: 1px solid #b91c1c;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.25);
+  transition: all 0.15s ease;
+}
+
+.withdrawal-btn-confirm:hover:not(:disabled) {
+  background: #b91c1c;
+  box-shadow: 0 4px 10px rgba(220, 38, 38, 0.35);
+}
+
+.withdrawal-btn-confirm:disabled,
+.withdrawal-btn-cancel:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* =========================================================
+   INDEPENDENT CLASS COHORTS & SECTIONS (8th, 9th, etc.)
+   ========================================================= */
+
+.students-global-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 12px 18px;
+  flex-wrap: wrap;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.students-controls-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.class-cohorts-container {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.class-cohort-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.05);
+  transition: all 0.2s ease;
+}
+
+.class-cohort-head {
+  padding: 16px 20px;
+  background: #ffffff;
+  border-bottom: 1px solid #edf2f7;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.class-cohort-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.class-cohort-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(29, 78, 216, 0.25);
+}
+
+.class-cohort-title-wrap h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.class-cohort-sub {
+  font-size: 11px;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.class-cohort-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.class-subtab-btn {
+  padding: 6px 14px;
+  border: 1px solid #dce4ef;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.class-subtab-btn:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.class-subtab-btn.active {
+  background: #0f172a;
+  color: #ffffff;
+  border-color: #0f172a;
+  box-shadow: 0 2px 4px rgba(15, 23, 42, 0.15);
+}
+
+.class-cohort-empty {
+  padding: 32px 20px;
+  text-align: center;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 500;
+  background: #f8fafc;
+}
+
+/* Dedicated Withdrawn Archive Card */
+.class-cohort-card.withdrawn-archive-card {
+  border-color: #fca5a5;
+  background: #fffafa;
+}
+
+.class-cohort-head.withdrawn-head {
+  background: #fef2f2;
+  border-bottom: 1px solid #fee2e2;
+}
+
+.class-cohort-avatar.withdrawn-avatar {
+  background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%);
+  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.25);
+}
+
+@media (max-width: 768px) {
+  .students-global-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .students-controls-right {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .class-cohort-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .class-cohort-tabs {
+    width: 100%;
+  }
+  .class-subtab-btn {
+    flex: 1;
+    text-align: center;
+  }
+}
+
+/* Portal Access Mode Selection Cards in Withdrawal Modal */
+.portal-mode-select-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+@media (max-width: 600px) {
+  .portal-mode-select-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.portal-mode-tile {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  background: #f8fafc;
+  border: 2px solid #e2e8f0;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.portal-mode-tile:hover {
+  background: #ffffff;
+  border-color: #cbd5e1;
+}
+
+.portal-mode-tile.active {
+  background: #ffffff;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.mode-tile-radio {
+  margin-top: 2px;
+}
+
+.mode-tile-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mode-tile-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.mode-tile-body p {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #64748b;
+}
+
+
+
