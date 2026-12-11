@@ -6,7 +6,7 @@ Full-stack platform for **Y.K. Classes (Palwal, Haryana)** — IIT-JEE, NEET, Bo
 
 | Directory | Description | Live URL | Deployment Root Directory |
 | :--- | :--- | :--- | :--- |
-| `Y.K. Classes Website/` | Public institute website (React + Vite), ACST/YKSAT showcase, courses, toppers & enquiry form | `https://ykclasses.in` | `Y.K. Classes Website` (Vercel) |
+| `yk-classes-website/` | Public institute website (React + Vite), ACST/YKSAT showcase, courses, toppers & enquiry form | `https://ykclasses.in` | `yk-classes-website` (Vercel) |
 | `Y.K. Classes Portal/` | Unified Admin, Student & Staff Portal (`admin-portal` serves `/admin`, `/student`, `/staff`) | `https://portal.ykclasses.in` | `Y.K. Classes Portal/admin-portal` (Vercel) |
 | `Y.K. Classes Backend/` | Node.js + Express API, Supabase migrations, Razorpay payments, attendance, fees & automated Email/SMS/WhatsApp workers | Backend API | `Y.K. Classes Backend` (Render / Railway) |
 
@@ -28,7 +28,7 @@ npm run dev
 
 ### 3. Website
 ```bash
-cd "Y.K. Classes Website"
+cd yk-classes-website
 npm install
 npm run dev
 ```
