@@ -642,6 +642,9 @@ app.post("/api/acst/verify-payment", async (req, res) => {
             razorpayPaymentId
         );
 
+        void processAcstEmailQueue();
+        void processAcstWhatsAppQueue();
+
         return res.status(200).json({
             success: true,
             message: "Payment verified and ACST registration confirmed.",
@@ -1435,16 +1438,56 @@ function calculateAcstEndTime(startTime, durationMinutes) {
 }
 
 const TWILIO_TEMPLATES = {
-    feeReceipt: "HXfecc4ae38f18e45197f9b45413655aa3",
+    feeReceipt: process.env.TWILIO_RECEIPT_TEMPLATE_SID || "HXfecc4ae38f18e45197f9b45413655aa3",
+    feeOverdueReminder: process.env.TWILIO_FEE_OVERDUE_TEMPLATE_SID || "HX71a4119451958ecd46c029a9310f3283",
     studentAbsentAlert: "HX8b592a05f2fda3dc5ebf0e53b719a915",
     studentAttendance: "HX12862f9727b55f50eaba6dbc4da98629",
     careerUpdate: "HX453ffe3aad12c49f29cd5faadb249ab3",
     teacherAssignment: "HX0b614ab5e074d6be25aa0f3f79d331ca",
     classReminder: "HX4baefe5f153605cee7fdc6377aaabdd3",
+    staffClassReminder: process.env.TWILIO_STAFF_CLASS_REMINDER_SID || "HXf552dadeca5f36947f26c5eac3bec958",
+    staffCredentials: process.env.TWILIO_STAFF_CREDENTIALS_SID || "HXce518d54f737a3e58d54155c22ffd746",
+    facultyMeeting: process.env.TWILIO_FACULTY_MEETING_SID || "HXe537bed9b2aecb4f2fd6e0a90dfd9927",
+    acstRegistration: process.env.TWILIO_ACST_REGISTRATION_SID || "HX5f9b2ca863e76d4afe7074b8a2fbc8e9",
+    acstAdmissionOffer: process.env.TWILIO_ACST_ADMISSION_OFFER_SID || "HXe1b207c0c74de0b197bcb489256802a8",
     acstResultPublished: "HX286fd699f569620677ac44238c93e140",
     acstExamSchedule: "HX1babb46fe64c292eb4a5571445775764",
     admissionConfirmation: process.env.TWILIO_ADMISSION_TEMPLATE_SID || "HXdaffd0c00ddf01e83fc10c467b1a1143",
 };
+
+function formatIndiaIntlPhone(rawPhone) {
+    const cleaned = String(rawPhone || "").replace(/[^0-9+]/g, "").trim();
+    if (!cleaned) return "";
+    if (cleaned.startsWith("+")) return cleaned;
+    const digits = cleaned.replace(/\D/g, "");
+    if (digits.length === 10) return `+91${digits}`;
+    if (digits.length === 11 && digits.startsWith("0")) return `+91${digits.slice(1)}`;
+    if (digits.length === 12 && digits.startsWith("91")) return `+${digits}`;
+    return `+${digits}`;
+}
+
+function collectUniqueIntlPhones(...rawPhones) {
+    const unique = new Set();
+    for (const phone of rawPhones) {
+        const formatted = formatIndiaIntlPhone(phone);
+        if (/^\+[1-9]\d{7,14}$/.test(formatted)) {
+            unique.add(formatted);
+        }
+    }
+    return [...unique];
+}
+
+async function getStudentPrivateContact(supabase, studentId) {
+    if (!studentId) return null;
+    const { data, error } = await supabase.rpc("admin_get_student_private_details", {
+        p_student_ids: [studentId],
+    });
+    if (error) {
+        console.error("Student private contact lookup error:", error.message);
+        return null;
+    }
+    return Array.isArray(data) ? data[0] || null : null;
+}
 
 async function sendTwilioTextMessage(to, body, channel = "sms", templateOptions = null) {
     const sid = process.env.TWILIO_ACCOUNT_SID;
@@ -1804,6 +1847,167 @@ function startAcstEmailWorker() {
     }, 60 * 1000);
 }
 
+let acstWhatsAppWorkerBusy = false;
+let acstWhatsAppWorkerStarted = false;
+let acstWhatsAppMissingRpcLoggedAt = 0;
+
+async function processAcstWhatsAppQueue() {
+    if (acstWhatsAppWorkerBusy) return;
+    acstWhatsAppWorkerBusy = true;
+
+    try {
+        const supabase = getSupabaseAdmin();
+        const { data: notifications, error } = await supabase.rpc(
+            "service_claim_acst_whatsapp_notifications",
+            { p_limit: 10 }
+        );
+
+        if (error) {
+            if (String(error.message || "").includes("service_claim_acst_whatsapp_notifications")) {
+                const now = Date.now();
+                if (now - acstWhatsAppMissingRpcLoggedAt > 5 * 60 * 1000) {
+                    acstWhatsAppMissingRpcLoggedAt = now;
+                    console.warn("ACST WhatsApp worker waiting for migration 202612110001_acst_whatsapp_and_marketing_leads.sql.");
+                }
+                return;
+            }
+            throw error;
+        }
+
+        for (const notification of notifications || []) {
+            try {
+                const intlPhone = formatIndiaIntlPhone(notification.recipient);
+                if (!/^\+[1-9]\d{7,14}$/.test(intlPhone)) {
+                    throw new Error("Invalid WhatsApp recipient phone number.");
+                }
+
+                const payload = notification.payload || {};
+                const student = payload.student || {};
+                const session = payload.session || {};
+                const seat = payload.seat || {};
+                const isAlreadyAdmitted = notification.is_already_admitted === true;
+                const studentName = student.fullName || "Student";
+                const appNumber = student.applicationNumber || "—";
+
+                if (notification.notification_kind === "registration_confirmation") {
+                    const targetClassLabel = student.classCode === "DR"
+                        ? "Dropper"
+                        : student.classCode
+                            ? `Class ${student.classCode}`
+                            : "ACST";
+
+                    const regRes = await sendTwilioTextMessage(intlPhone, "", "whatsapp", {
+                        contentSid: TWILIO_TEMPLATES.acstRegistration,
+                        contentVariables: {
+                            "1": studentName,
+                            "2": appNumber,
+                            "3": targetClassLabel
+                        }
+                    });
+                    if (regRes?.skipped) {
+                        throw new Error(regRes.reason || "WhatsApp provider skipped.");
+                    }
+
+                    // Send scholarship/admission marketing ONLY to non-admitted ACST registrants.
+                    if (!isAlreadyAdmitted) {
+                        try {
+                            await sendTwilioTextMessage(intlPhone, "", "whatsapp", {
+                                contentSid: TWILIO_TEMPLATES.acstAdmissionOffer,
+                                contentVariables: {
+                                    "1": studentName,
+                                    "2": appNumber
+                                }
+                            });
+                            console.log(`ACST admission marketing WhatsApp sent to non-admitted applicant ${intlPhone} (${appNumber})`);
+                        } catch (mktErr) {
+                            console.warn(`ACST admission marketing WhatsApp skipped/failed for ${intlPhone}:`, mktErr.message);
+                        }
+                    } else {
+                        console.log(`Skipped ACST admission marketing for already-admitted student (${intlPhone}, ${appNumber})`);
+                    }
+                } else if (notification.notification_kind === "exam_schedule") {
+                    const examDateText = formatAcstExamDate(session.examDate);
+                    const reportingText = String(session.reportingTime || "").slice(0, 5) || "See Email";
+                    const seatSummary = [
+                        seat.locationName,
+                        seat.floorName,
+                        seat.seatNumber ? `Seat ${seat.seatNumber}` : ""
+                    ].filter(Boolean).join(" / ") || "Center Desk";
+
+                    const schedRes = await sendTwilioTextMessage(intlPhone, "", "whatsapp", {
+                        contentSid: TWILIO_TEMPLATES.acstExamSchedule,
+                        contentVariables: {
+                            "1": studentName,
+                            "2": appNumber,
+                            "3": examDateText,
+                            "4": reportingText,
+                            "5": seatSummary
+                        }
+                    });
+                    if (schedRes?.skipped) {
+                        throw new Error(schedRes.reason || "WhatsApp provider skipped.");
+                    }
+                } else if (notification.notification_kind === "result_published") {
+                    // yk_acst_result_published is a scholarship/admission CTA template (MARKETING);
+                    // only send it to non-admitted ACST applicants, never to already-admitted students.
+                    if (!isAlreadyAdmitted) {
+                        const resWa = await sendTwilioTextMessage(intlPhone, "", "whatsapp", {
+                            contentSid: TWILIO_TEMPLATES.acstResultPublished,
+                            contentVariables: {
+                                "1": studentName
+                            }
+                        });
+                        if (resWa?.skipped) {
+                            throw new Error(resWa.reason || "WhatsApp provider skipped.");
+                        }
+                    } else {
+                        console.log(`Skipped ACST marketing result CTA WhatsApp for already-admitted student (${intlPhone}, ${appNumber})`);
+                    }
+                }
+
+                const { error: completeError } = await supabase.rpc(
+                    "service_complete_acst_whatsapp_notification",
+                    {
+                        p_notification_id: notification.id,
+                        p_success: true,
+                        p_error: null,
+                    }
+                );
+                if (completeError) throw completeError;
+
+                console.log(`ACST WhatsApp processed: ${notification.notification_kind} (${intlPhone})`);
+            } catch (waError) {
+                const { error: statusError } = await supabase.rpc(
+                    "service_complete_acst_whatsapp_notification",
+                    {
+                        p_notification_id: notification.id,
+                        p_success: false,
+                        p_error: waError.message,
+                    }
+                );
+                if (statusError) {
+                    console.error("ACST WhatsApp status update failed:", statusError.message);
+                }
+                console.error("ACST WhatsApp delivery failed:", waError.message);
+            }
+        }
+    } catch (error) {
+        console.error("ACST WhatsApp worker error:", error.message);
+    } finally {
+        acstWhatsAppWorkerBusy = false;
+    }
+}
+
+function startAcstWhatsAppWorker() {
+    if (acstWhatsAppWorkerStarted) return;
+    acstWhatsAppWorkerStarted = true;
+    console.log("ACST automatic WhatsApp worker started.");
+    void processAcstWhatsAppQueue();
+    setInterval(() => {
+        void processAcstWhatsAppQueue();
+    }, 60 * 1000);
+}
+
 
 let feeReceiptEmailWorkerBusy = false;
 let feeReceiptEmailWorkerStarted = false;
@@ -1881,41 +2085,31 @@ async function processFeeReceiptEmailQueue() {
                 if (completeError) throw completeError;
                 console.log(`Fee receipt emailed: ${notification.receipt_id}`);
 
-                // Also dispatch receipt via WhatsApp to student or guardian
+                // Also dispatch receipt via WhatsApp to guardian and/or student using approved template
                 try {
                     const receiptPayload = notification.receipt_payload || {};
-                    let targetPhone = null;
+                    const contact = await getStudentPrivateContact(supabase, receiptPayload.student_id);
+                    const targetPhones = collectUniqueIntlPhones(contact?.guardian_phone, contact?.student_phone);
 
-                    if (receiptPayload.student_id) {
-                        const { data: privDetails } = await supabase.schema("private").from("student_private_details")
-                            .select("student_phone, guardian_phone").eq("student_id", receiptPayload.student_id).maybeSingle();
-                        targetPhone = privDetails?.student_phone || privDetails?.guardian_phone || null;
-
-                        if (!targetPhone) {
-                            const { data: admApp } = await supabase.from("admission_applications")
-                                .select("applicant_phone, guardian_phone").eq("enrolled_student_id", receiptPayload.student_id).maybeSingle();
-                            targetPhone = admApp?.applicant_phone || admApp?.guardian_phone || null;
-                        }
-                    }
-
-                    if (targetPhone) {
-                        const intlPhone = targetPhone.startsWith("+") ? targetPhone : targetPhone.length === 10 ? `+91${targetPhone}` : `+${targetPhone}`;
+                    if (targetPhones.length) {
                         const waText = feeReceiptWhatsAppMarkup(receiptPayload);
                         const templateOptions = {
-                            contentSid: process.env.TWILIO_RECEIPT_TEMPLATE_SID || "HXfecc4ae38f18e45197f9b45413655aa3",
+                            contentSid: TWILIO_TEMPLATES.feeReceipt,
                             contentVariables: {
-                                "1": receiptPayload.guardian_name || receiptPayload.student_name || "Parent",
+                                "1": receiptPayload.guardian_name || contact?.guardian_name || receiptPayload.student_name || "Parent",
                                 "2": rupees(receiptPayload.amount_paise || 0),
                                 "3": receiptPayload.receipt_number || "—",
                                 "4": receiptPayload.student_name || "Student",
                                 "5": receiptPayload.roll_number || "—"
                             }
                         };
-                        const waRes = await sendTwilioTextMessage(intlPhone, waText, "whatsapp", templateOptions);
-                        if (waRes?.sent) {
-                            console.log(`Fee receipt WhatsApp template sent to ${intlPhone} (${receiptPayload.receipt_number})`);
-                        } else if (waRes?.skipped) {
-                            console.warn(`Fee receipt WhatsApp skipped for ${intlPhone}:`, waRes.reason);
+                        for (const intlPhone of targetPhones) {
+                            const waRes = await sendTwilioTextMessage(intlPhone, waText, "whatsapp", templateOptions);
+                            if (waRes?.sent) {
+                                console.log(`Fee receipt WhatsApp template sent to ${intlPhone} (${receiptPayload.receipt_number})`);
+                            } else if (waRes?.skipped) {
+                                console.warn(`Fee receipt WhatsApp skipped for ${intlPhone}:`, waRes.reason);
+                            }
                         }
                     }
                 } catch (waError) {
@@ -1963,6 +2157,54 @@ async function processFacultyMeetingEmailQueue() {
                 await transporter.sendMail({ from: `"Y.K. Classes" <${process.env.GMAIL_USER}>`, to: recipients.join(", "), subject, text, html });
                 const { error: completeError } = await supabase.rpc("service_complete_faculty_meeting_email", { p_outbox_id: notification.outbox_id, p_success: true, p_error: null });
                 if (completeError) throw completeError;
+
+                // Also dispatch faculty meeting WhatsApp update using approved template
+                try {
+                    const { data: outboxRow } = await supabase
+                        .from("faculty_meeting_notification_outbox")
+                        .select("teacher_id, meeting_id")
+                        .eq("id", notification.outbox_id)
+                        .maybeSingle();
+
+                    if (outboxRow?.teacher_id) {
+                        const [detailsRes, meetingRes] = await Promise.all([
+                            supabase.rpc("admin_get_teacher_private_details", { p_teacher_ids: [outboxRow.teacher_id] }),
+                            outboxRow.meeting_id
+                                ? supabase.from("faculty_meetings").select("meeting_date, starts_at, ends_at, agenda, status").eq("id", outboxRow.meeting_id).maybeSingle()
+                                : Promise.resolve({ data: null })
+                        ]);
+
+                        const teacherMobile = detailsRes.data?.[0]?.mobile || "";
+                        const intlPhone = formatIndiaIntlPhone(teacherMobile);
+                        const meeting = meetingRes.data;
+                        if (intlPhone) {
+                            const meetingDateStr = meeting?.meeting_date
+                                ? new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium" }).format(new Date(`${meeting.meeting_date}T00:00:00+05:30`))
+                                : "Scheduled Date";
+                            const timeSlot = meeting?.starts_at && meeting?.ends_at
+                                ? `${String(meeting.starts_at).slice(0, 5)} - ${String(meeting.ends_at).slice(0, 5)}`
+                                : "Scheduled Time";
+                            const statusWord = meeting?.status === "cancelled" ? "cancelled" : "scheduled";
+                            const agendaText = String(meeting?.agenda || "Institute Faculty Meeting").trim().slice(0, 120);
+
+                            const waRes = await sendTwilioTextMessage(intlPhone, text, "whatsapp", {
+                                contentSid: TWILIO_TEMPLATES.facultyMeeting,
+                                contentVariables: {
+                                    "1": notification.teacher_name || "Faculty",
+                                    "2": statusWord,
+                                    "3": meetingDateStr,
+                                    "4": timeSlot,
+                                    "5": agendaText
+                                }
+                            });
+                            if (waRes?.sent) {
+                                console.log(`Faculty meeting WhatsApp sent to ${intlPhone} (${notification.teacher_name})`);
+                            }
+                        }
+                    }
+                } catch (waErr) {
+                    console.error("Faculty meeting WhatsApp dispatch error:", waErr.message);
+                }
             } catch (emailError) {
                 const { error: statusError } = await supabase.rpc("service_complete_faculty_meeting_email", { p_outbox_id: notification.outbox_id, p_success: false, p_error: emailError.message });
                 if (statusError) console.error("Faculty meeting email status update failed:", statusError.message);
@@ -2108,9 +2350,18 @@ async function processPreClassReminders() {
                 const reminderBody = `🔔 5-Min Class Reminder:\nDear ${teacherName}, 5 minute baad aapki ${entry.subject} ki class [${batchTitle}] shuru hone wali hai (${startStr}) ${venueText}. Kripya time pe jao aur attendance lena.\nPortal Link: ${PORTAL_URL}\n— Y.K. Classes`;
 
                 if (teacherMobile) {
-                    const intlPhone = teacherMobile.startsWith("+") ? teacherMobile : teacherMobile.length === 10 ? `+91${teacherMobile}` : `+${teacherMobile}`;
+                    const intlPhone = formatIndiaIntlPhone(teacherMobile);
                     await sendTwilioTextMessage(intlPhone, reminderBody, "sms").catch((e) => console.error("5-min SMS err:", e.message));
-                    await sendTwilioTextMessage(intlPhone, reminderBody, "whatsapp").catch((e) => console.error("5-min WhatsApp err:", e.message));
+                    await sendTwilioTextMessage(intlPhone, reminderBody, "whatsapp", {
+                        contentSid: TWILIO_TEMPLATES.staffClassReminder,
+                        contentVariables: {
+                            "1": teacherName,
+                            "2": entry.subject || "Class",
+                            "3": batchTitle,
+                            "4": startStr,
+                            "5": entry.room_label || "Assigned Classroom"
+                        }
+                    }).catch((e) => console.error("5-min WhatsApp err:", e.message));
                 }
 
                 if (teacherEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(teacherEmail)) {
@@ -2191,21 +2442,22 @@ async function processAttendanceEmailQueue() {
                 const { error: completeError } = await supabase.rpc("service_complete_attendance_email_notification", { p_outbox_id: notification.outbox_id, p_success: true, p_error: null });
                 if (completeError) throw completeError;
 
-                // Also dispatch WhatsApp attendance notification using template
+                // Also dispatch WhatsApp attendance notification using approved template
                 try {
-                    let targetPhone = null;
-                    if (notification.student_id) {
-                        const { data: priv } = await supabase.schema("private").from("student_private_details")
-                            .select("student_phone, guardian_phone").eq("student_id", notification.student_id).maybeSingle();
-                        targetPhone = priv?.guardian_phone || priv?.student_phone || null;
-                        if (!targetPhone) {
-                            const { data: adm } = await supabase.from("admission_applications")
-                                .select("applicant_phone, guardian_phone").eq("enrolled_student_id", notification.student_id).maybeSingle();
-                            targetPhone = adm?.applicant_phone || adm?.guardian_phone || null;
-                        }
+                    let studentId = notification.student_id || null;
+                    if (!studentId && notification.outbox_id) {
+                        const { data: outboxRow } = await supabase
+                            .from("attendance_notification_outbox")
+                            .select("student_id")
+                            .eq("id", notification.outbox_id)
+                            .maybeSingle();
+                        studentId = outboxRow?.student_id || null;
                     }
-                    if (targetPhone) {
-                        const intlPhone = targetPhone.startsWith("+") ? targetPhone : targetPhone.length === 10 ? `+91${targetPhone}` : `+${targetPhone}`;
+
+                    const contact = await getStudentPrivateContact(supabase, studentId);
+                    const targetPhones = collectUniqueIntlPhones(contact?.guardian_phone, contact?.student_phone);
+
+                    if (targetPhones.length) {
                         const todayFormatted = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium" }).format(new Date());
                         const templateOptions = {
                             contentSid: TWILIO_TEMPLATES.studentAbsentAlert,
@@ -2216,9 +2468,11 @@ async function processAttendanceEmailQueue() {
                                 "4": todayFormatted
                             }
                         };
-                        const waRes = await sendTwilioTextMessage(intlPhone, notification.message, "whatsapp", templateOptions);
-                        if (waRes?.sent) {
-                            console.log(`Attendance absent alert WhatsApp sent to ${intlPhone} (${notification.student_name})`);
+                        for (const intlPhone of targetPhones) {
+                            const waRes = await sendTwilioTextMessage(intlPhone, notification.message, "whatsapp", templateOptions);
+                            if (waRes?.sent) {
+                                console.log(`Attendance absent alert WhatsApp sent to ${intlPhone} (${notification.student_name})`);
+                            }
                         }
                     }
                 } catch (waErr) {
@@ -2428,13 +2682,24 @@ async function processFeeOverdueReminders() {
                 }
             }
 
-            // 3. SMS & WhatsApp fee reminder to guardian / student phone if available
-            const reminderPhone = contact?.guardian_phone || contact?.student_phone;
-            if (reminderPhone) {
-                const intlPhone = reminderPhone.startsWith("+") ? reminderPhone : reminderPhone.length === 10 ? `+91${reminderPhone}` : `+${reminderPhone}`;
+            // 3. SMS & WhatsApp fee reminder to guardian / student phone using approved template
+            const feeReminderPhones = collectUniqueIntlPhones(contact?.guardian_phone, contact?.student_phone);
+            if (feeReminderPhones.length) {
                 const feeAlertSms = `Fee Payment Reminder - Y.K. Classes: Dear ${profile?.full_name || "Student/Guardian"}, your tuition installment "${inst.label}" of ₹${pendingRupees} (due ${dueDateFormatted}) is pending. Pay online on Student Portal: ${PORTAL_URL} or at Y.K. Classes Palwal office.`;
-                await sendTwilioTextMessage(intlPhone, feeAlertSms, "sms").catch((e) => console.error("Fee overdue SMS failed:", e.message));
-                await sendTwilioTextMessage(intlPhone, feeAlertSms, "whatsapp").catch((e) => console.error("Fee overdue WhatsApp failed:", e.message));
+                const feeTemplateOptions = {
+                    contentSid: TWILIO_TEMPLATES.feeOverdueReminder,
+                    contentVariables: {
+                        "1": profile?.full_name || "Student/Guardian",
+                        "2": inst.label || "Installment",
+                        "3": String(pendingRupees),
+                        "4": dueDateFormatted,
+                        "5": PORTAL_URL
+                    }
+                };
+                for (const intlPhone of feeReminderPhones) {
+                    await sendTwilioTextMessage(intlPhone, feeAlertSms, "sms").catch((e) => console.error("Fee overdue SMS failed:", e.message));
+                    await sendTwilioTextMessage(intlPhone, feeAlertSms, "whatsapp", feeTemplateOptions).catch((e) => console.error("Fee overdue WhatsApp failed:", e.message));
+                }
             }
 
             console.log(`[FEE REMINDER] Overdue fee alert dispatched for student ${studentId}, installment ${inst.id} (₹${pendingRupees}).`);
@@ -3040,7 +3305,7 @@ adminRouter.post("/meetings", async (req, res) => {
         });
         if (error) throw error;
         void processFacultyMeetingEmailQueue();
-        return res.status(201).json({ ...(data || {}), message: `${data?.message || "Meeting saved."} SMS/WhatsApp delivery requires a configured messaging provider.` });
+        return res.status(201).json({ ...(data || {}), message: `${data?.message || "Meeting saved."} Email & WhatsApp notifications queued for faculty.` });
     } catch (error) {
         console.error("Admin faculty meeting create error:", error.message);
         return res.status(400).json({ success: false, message: error.message || "Could not create faculty meeting." });
@@ -3190,7 +3455,7 @@ adminRouter.get("/class-assignments/catalog", async (req, res) => {
                 const rNames = dbBuilding.locations.map((l) => l.name).filter(Boolean);
                 rooms = [...new Set([...rNames, ...rooms])];
             }
-        } catch (_) {}
+        } catch (_) { }
 
         return res.json({
             success: true,
@@ -3290,9 +3555,17 @@ adminRouter.post("/class-assignments", async (req, res) => {
         const notifyMsg = `📅 Y.K. Classes Class Schedule Alert:\nDear ${teacherName}, ${isToday ? "aaj (Today)" : `Date ${validFrom} ko`} aapki class arrange ki gayi hai:\n• Subject: ${body.subject}\n• Batch: ${batchTitle}\n• Time: ${startDisplay} - ${endDisplay}\n• Venue: ${venueDisplay}\n• Portal Link: ${PORTAL_URL}\n\nKripya scheduled samay par class me upastith rahein aur attendance lena na bhoolein.\n— Y.K. Classes Administration`;
 
         if (teacherMobile) {
-            const intlPhone = teacherMobile.startsWith("+") ? teacherMobile : teacherMobile.length === 10 ? `+91${teacherMobile}` : `+${teacherMobile}`;
+            const intlPhone = formatIndiaIntlPhone(teacherMobile);
             await sendTwilioTextMessage(intlPhone, notifyMsg, "sms").catch((e) => console.error("Faculty assigned SMS err:", e.message));
-            await sendTwilioTextMessage(intlPhone, notifyMsg, "whatsapp").catch((e) => console.error("Faculty assigned WhatsApp err:", e.message));
+            await sendTwilioTextMessage(intlPhone, notifyMsg, "whatsapp", {
+                contentSid: TWILIO_TEMPLATES.teacherAssignment,
+                contentVariables: {
+                    "1": teacherName,
+                    "2": body.subject || "Class",
+                    "3": batchTitle,
+                    "4": `${isToday ? "Today" : validFrom} ${startDisplay}-${endDisplay} (${venueDisplay})`
+                }
+            }).catch((e) => console.error("Faculty assigned WhatsApp err:", e.message));
         }
 
         if (teacherEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(teacherEmail)) {
@@ -3486,7 +3759,7 @@ Helpline: +91 70157 37287`;
 
         const shortSms = `Dear ${fullName}, welcome to Y.K. Classes! You can access Y.K. Classes Staff Portal now by filling the following details: Portal: ${portalLoginUrl} | Email: ${email} | Password: ${password}. Please keep your password secure. - Y.K. Classes`;
 
-        const internationalPhone = mobile.startsWith("+") ? mobile : mobile.length === 10 ? `+91${mobile}` : `+${mobile}`;
+        const internationalPhone = formatIndiaIntlPhone(mobile);
 
         const delivery = { email: false, sms: false, whatsapp: false };
         try {
@@ -3511,7 +3784,15 @@ Helpline: +91 70157 37287`;
         }
 
         try {
-            const sent = await sendTwilioTextMessage(internationalPhone, shortSms, "whatsapp");
+            const sent = await sendTwilioTextMessage(internationalPhone, shortSms, "whatsapp", {
+                contentSid: TWILIO_TEMPLATES.staffCredentials,
+                contentVariables: {
+                    "1": fullName,
+                    "2": employeeCode,
+                    "3": subjectsList,
+                    "4": portalLoginUrl
+                }
+            });
             delivery.whatsapp = Boolean(sent.sent);
         } catch (whatsappError) {
             console.error("Teacher credentials WhatsApp delivery failed:", whatsappError.message);
@@ -3660,7 +3941,7 @@ adminRouter.post("/students/:studentId/withdraw", async (req, res) => {
         // Note: The permanent refund ledger is tracked via student_notifications and student records.
 
         // 4. Update withdrawal reason on student to permanently log refund amount and chosen portal access mode
-        const refundTag = refundAmountRupees > 0 
+        const refundTag = refundAmountRupees > 0
             ? ` | Refund Issued: ₹${refundAmountRupees.toLocaleString("en-IN")}`
             : ` | No refund will be initiated (₹0)`;
         const modeTag = requestedPortalMode === "closed" ? " | Portal Closed (Dues Waived to ₹0)" : " | Fees Only Mode";
@@ -4942,6 +5223,9 @@ adminRouter.post(
                 });
             }
 
+            void processAcstEmailQueue();
+            void processAcstWhatsAppQueue();
+
             return res.status(200).json(data);
         } catch (error) {
             console.error("ACST seating plan publish error:", error.message);
@@ -5023,8 +5307,8 @@ adminRouter.get("/acst-results/sessions/:sessionId/applicants", async (req, res)
             const sid = req.params.sessionId;
             data.applicants = data.applicants.map((a) => {
                 const subMarks = (sid && a.applicationId ? store.scores?.[`${sid}_${a.applicationId}`] : null) ||
-                                 (sid && a.applicationNumber ? store.scores?.[`${sid}_${String(a.applicationNumber).trim().toUpperCase()}`] : null) ||
-                                 (a.applicationNumber ? store.scores?.[String(a.applicationNumber).trim().toUpperCase()] : null);
+                    (sid && a.applicationNumber ? store.scores?.[`${sid}_${String(a.applicationNumber).trim().toUpperCase()}`] : null) ||
+                    (a.applicationNumber ? store.scores?.[String(a.applicationNumber).trim().toUpperCase()] : null);
                 return {
                     ...a,
                     subjectScores: subMarks || a.subjectScores || null,
@@ -5113,7 +5397,7 @@ async function createStudentAccountAndFinalizeAdmission(actorId, intent, payment
         });
         if (error) throw error;
         if (data?.alreadyCompleted && data.studentId !== authResult.user.id) {
-            await supabase.auth.admin.deleteUser(authResult.user.id).catch(() => {});
+            await supabase.auth.admin.deleteUser(authResult.user.id).catch(() => { });
             return data;
         }
 
@@ -5272,30 +5556,30 @@ Helpline: +91 70157 37287`;
             }
         }
 
-        // Send SMS / WhatsApp to student / guardian phone
-        const notifyPhone = studentPhone || guardianPhone;
-        if (notifyPhone) {
-            const internationalPhone = notifyPhone.startsWith("+") ? notifyPhone : notifyPhone.length === 10 ? `+91${notifyPhone}` : `+${notifyPhone}`;
+        // Send SMS / WhatsApp to student & guardian phones using approved template
+        const admissionPhones = collectUniqueIntlPhones(studentPhone, guardianPhone);
+        if (admissionPhones.length) {
             const shortSms = `Congratulations ${studentName}! Aapka Y.K. Classes me admission confirm ho chuka hai. Student Portal Login: ${studentLoginLink} | Roll No: ${rollNumber} | DOB/Password: ${dobFormatted} (DDMMYYYY). Helpline: +91 70157 37287`;
-            try {
-                await sendTwilioTextMessage(internationalPhone, shortSms, "sms");
-            } catch (smsError) {
-                console.error("Student portal SMS notification failed:", smsError.message);
-            }
-            try {
-                const templateOptions = {
-                    contentSid: TWILIO_TEMPLATES.admissionConfirmation,
-                    contentVariables: {
-                        "1": studentName,
-                        "2": courseName,
-                        "3": studentLoginLink,
-                        "4": rollNumber,
-                        "5": dobFormatted
-                    }
-                };
-                await sendTwilioTextMessage(internationalPhone, shortSms, "whatsapp", templateOptions);
-            } catch (whatsappError) {
-                console.error("Student portal WhatsApp notification failed:", whatsappError.message);
+            const templateOptions = {
+                contentSid: TWILIO_TEMPLATES.admissionConfirmation,
+                contentVariables: {
+                    "1": studentName,
+                    "2": courseName,
+                    "3": rollNumber,
+                    "4": studentLoginLink
+                }
+            };
+            for (const internationalPhone of admissionPhones) {
+                try {
+                    await sendTwilioTextMessage(internationalPhone, shortSms, "sms");
+                } catch (smsError) {
+                    console.error("Student portal SMS notification failed:", smsError.message);
+                }
+                try {
+                    await sendTwilioTextMessage(internationalPhone, shortSms, "whatsapp", templateOptions);
+                } catch (whatsappError) {
+                    console.error("Student portal WhatsApp notification failed:", whatsappError.message);
+                }
             }
         }
 
@@ -5463,14 +5747,14 @@ adminRouter.get("/acst-results/sessions/:sessionId/check/:applicationNumber", as
 
             const store = loadAcstSubjectScores();
             const subScores = (sid && appNum ? store.scores?.[`${sid}_${appNum}`] : null) ||
-                             (appNum ? store.scores?.[appNum] : null) ||
-                             (sid && data.result.applicationId ? store.scores?.[`${sid}_${data.result.applicationId}`] : null) ||
-                             (data.result.applicationId ? store.scores?.[data.result.applicationId] : null);
+                (appNum ? store.scores?.[appNum] : null) ||
+                (sid && data.result.applicationId ? store.scores?.[`${sid}_${data.result.applicationId}`] : null) ||
+                (data.result.applicationId ? store.scores?.[data.result.applicationId] : null);
             if (subScores) {
                 data.result.subjectScores = subScores;
             }
             let scheme = (sid && data.result.classCode ? store.schemes?.[`${sid}_${data.result.classCode}`] : null) ||
-                           (data.result.classCode ? store.schemes?.[data.result.classCode] : null);
+                (data.result.classCode ? store.schemes?.[data.result.classCode] : null);
             if (!scheme && store.schemes) {
                 for (const k in store.schemes) {
                     if (k.startsWith(sid) || (data.result.classCode && k.includes(data.result.classCode))) {
@@ -5577,10 +5861,91 @@ adminRouter.post("/acst-results/sessions/:sessionId/publish", async (req, res) =
             p_public_site_url: process.env.PUBLIC_SITE_URL || "",
         });
         if (error) throw error;
+        void processAcstEmailQueue();
+        void processAcstWhatsAppQueue();
         return res.json(data);
     } catch (error) {
         console.error("ACST result publish error:", error.message);
         return res.status(400).json({ success: false, message: error.message || "Could not publish ACST results." });
+    }
+});
+
+// Eligible un-admitted ACST leads for admission/scholarship marketing (strictly excludes admitted students)
+adminRouter.get("/acst/marketing-leads", async (req, res) => {
+    try {
+        const requestedLimit = Number(req.query?.limit ?? 200);
+        const limit = Number.isInteger(requestedLimit) ? Math.max(1, Math.min(requestedLimit, 1000)) : 200;
+        const { data, error } = await getSupabaseAdmin().rpc("service_list_unadmitted_acst_leads", { p_limit: limit });
+        if (error) throw error;
+        return res.json({
+            success: true,
+            count: (data || []).length,
+            leads: data || []
+        });
+    } catch (error) {
+        console.error("ACST marketing leads lookup error:", error.message);
+        return res.status(500).json({ success: false, message: error.message || "Could not load un-admitted ACST leads." });
+    }
+});
+
+adminRouter.post("/acst/marketing-broadcast", async (req, res) => {
+    try {
+        const dryRun = req.body?.dryRun !== false;
+        const requestedLimit = Number(req.body?.limit ?? 100);
+        const limit = Number.isInteger(requestedLimit) ? Math.max(1, Math.min(requestedLimit, 500)) : 100;
+
+        const { data: leads, error } = await getSupabaseAdmin().rpc("service_list_unadmitted_acst_leads", { p_limit: limit });
+        if (error) throw error;
+
+        const eligible = leads || [];
+        if (dryRun) {
+            return res.json({
+                success: true,
+                dryRun: true,
+                eligibleCount: eligible.length,
+                preview: eligible.slice(0, 20),
+                message: `Dry run only: ${eligible.length} un-admitted ACST lead(s) eligible (already-admitted students automatically excluded). Pass dryRun: false to dispatch.`
+            });
+        }
+
+        let sent = 0;
+        let failed = 0;
+        const errors = [];
+
+        for (const lead of eligible) {
+            const intlPhone = formatIndiaIntlPhone(lead.phone);
+            if (!intlPhone) {
+                failed++;
+                continue;
+            }
+            try {
+                const waRes = await sendTwilioTextMessage(intlPhone, "", "whatsapp", {
+                    contentSid: TWILIO_TEMPLATES.acstAdmissionOffer,
+                    contentVariables: {
+                        "1": lead.full_name || "Student",
+                        "2": lead.application_number || "ACST"
+                    }
+                });
+                if (waRes?.sent) sent++;
+                else failed++;
+            } catch (sendErr) {
+                failed++;
+                if (errors.length < 10) errors.push({ applicationNumber: lead.application_number, error: sendErr.message });
+            }
+            await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+
+        return res.json({
+            success: true,
+            dryRun: false,
+            total: eligible.length,
+            sent,
+            failed,
+            errors
+        });
+    } catch (error) {
+        console.error("ACST marketing broadcast error:", error.message);
+        return res.status(500).json({ success: false, message: error.message || "Could not process ACST marketing broadcast." });
     }
 });
 
@@ -7958,26 +8323,22 @@ app.post("/api/student/acst/verify-payment", requireStudent, async (req, res) =>
             console.error("ACST confirmation email dispatch warning:", emailErr.message);
         }
 
+        // Existing admitted students receive utility confirmation ONLY (no admission marketing).
         try {
-            const recipientPhone = contact?.student_phone || contact?.guardian_phone;
-            if (recipientPhone) {
-                await supabase.schema("private").from("acst_notification_outbox").insert([
-                    {
-                        channel: "sms",
-                        recipient: recipientPhone,
-                        message: `Dear ${req.studentUser.fullName}, your Y.K. Classes ACST registration for Class ${targetClassCode} is confirmed. App No: ${acstApp.application_number}. Roll No: ${req.studentUser.rollNumber}.`,
-                        status: "pending"
-                    },
-                    {
-                        channel: "whatsapp",
-                        recipient: recipientPhone,
-                        message: `Dear ${req.studentUser.fullName}, your Y.K. Classes ACST registration for Class ${targetClassCode} is confirmed. App No: ${acstApp.application_number}. Roll No: ${req.studentUser.rollNumber}.`,
-                        status: "pending"
+            const targetPhones = collectUniqueIntlPhones(contact?.student_phone, contact?.guardian_phone);
+            const targetClassLabel = targetClassCode === "DR" ? "Dropper" : `Class ${targetClassCode}`;
+            for (const intlPhone of targetPhones) {
+                await sendTwilioTextMessage(intlPhone, "", "whatsapp", {
+                    contentSid: TWILIO_TEMPLATES.acstRegistration,
+                    contentVariables: {
+                        "1": req.studentUser.fullName || "Student",
+                        "2": acstApp.application_number,
+                        "3": targetClassLabel
                     }
-                ]);
+                }).catch((waErr) => console.warn("Existing-student ACST WhatsApp warning:", waErr.message));
             }
         } catch (outboxErr) {
-            console.warn("Outbox queue notice:", outboxErr.message);
+            console.warn("Existing-student ACST WhatsApp notice:", outboxErr.message);
         }
 
         return res.json({
@@ -8507,7 +8868,7 @@ app.post("/api/public/careers/resume", express.raw({ type: "*/*", limit: "4mb" }
 
         if (insertError) {
             console.error("Supabase career_resumes database insert error:", insertError);
-            await supabase.storage.from("career-resumes").remove([storagePath]).catch(() => {});
+            await supabase.storage.from("career-resumes").remove([storagePath]).catch(() => { });
             throw insertError;
         }
 
@@ -8802,15 +9163,15 @@ app.post("/api/public/yksat-registration", async (req, res) => {
         const intlPhone = newRecord.phone.startsWith("+")
             ? newRecord.phone
             : newRecord.phone.length === 10
-            ? `+91${newRecord.phone}`
-            : `+${newRecord.phone}`;
+                ? `+91${newRecord.phone}`
+                : `+${newRecord.phone}`;
 
         const shortSms = `Dear ${newRecord.fullName}, your YKSAT Phase-I registration for ${newRecord.courseName} is confirmed! App No: ${applicationNumber}, Roll No: ${rollNumber}. Center: Y.K. Classes Palwal. - Y.K. Classes`;
 
         try {
             const sentSms = await sendTwilioTextMessage(intlPhone, shortSms, "sms");
             newRecord.delivery.sms = Boolean(sentSms.sent);
-        } catch (_) {}
+        } catch (_) { }
 
         try {
             const templateOptions = {
@@ -8825,7 +9186,7 @@ app.post("/api/public/yksat-registration", async (req, res) => {
             };
             const sentWa = await sendTwilioTextMessage(intlPhone, shortSms, "whatsapp", templateOptions);
             newRecord.delivery.whatsapp = Boolean(sentWa.sent);
-        } catch (_) {}
+        } catch (_) { }
 
         // Add to in-memory store
         yksatApplicationsStore.unshift(newRecord);
@@ -8843,8 +9204,8 @@ app.post("/api/public/yksat-registration", async (req, res) => {
                 school_name: newRecord.schoolName,
                 guardian_name: newRecord.guardianName,
                 status: "confirmed"
-            }).catch(() => {});
-        } catch (_) {}
+            }).catch(() => { });
+        } catch (_) { }
 
         return res.status(201).json({
             success: true,
@@ -8889,8 +9250,8 @@ adminRouter.post("/yksat/notify", async (req, res) => {
         const intlPhone = appRecord.phone.startsWith("+")
             ? appRecord.phone
             : appRecord.phone.length === 10
-            ? `+91${appRecord.phone}`
-            : `+${appRecord.phone}`;
+                ? `+91${appRecord.phone}`
+                : `+${appRecord.phone}`;
 
         const notificationMsg = `Reminder: Dear ${appRecord.fullName}, your YKSAT Phase-I Exam details - App No: ${appRecord.applicationNumber}, Roll No: ${appRecord.rollNumber}. Please report to Y.K. Classes Palwal Center with your School ID card. Helpline: 7015737287.`;
 
@@ -8900,7 +9261,7 @@ adminRouter.post("/yksat/notify", async (req, res) => {
             try {
                 const s = await sendTwilioTextMessage(intlPhone, notificationMsg, "sms");
                 delivered.sms = Boolean(s.sent);
-            } catch (_) {}
+            } catch (_) { }
         }
 
         if (channel === "all" || channel === "whatsapp") {
@@ -8917,7 +9278,7 @@ adminRouter.post("/yksat/notify", async (req, res) => {
                 };
                 const w = await sendTwilioTextMessage(intlPhone, notificationMsg, "whatsapp", templateOptions);
                 delivered.whatsapp = Boolean(w.sent);
-            } catch (_) {}
+            } catch (_) { }
         }
 
         appRecord.delivery = { ...appRecord.delivery, ...delivered };
@@ -9396,8 +9757,8 @@ adminRouter.patch("/yksat/batches/:batchId", (req, res) => {
         message: publishStartDate
             ? `${batch.batch_name} start date published to YKSAT website (ACST unaffected).`
             : unpublishStartDate
-            ? `${batch.batch_name} start date hidden from YKSAT website (ACST unaffected).`
-            : `${batch.batch_name} settings saved.`
+                ? `${batch.batch_name} start date hidden from YKSAT website (ACST unaffected).`
+                : `${batch.batch_name} settings saved.`
     });
 });
 
@@ -9529,6 +9890,7 @@ const server = app.listen(PORT, () => {
     void initRedis();
 
     startAcstEmailWorker();
+    startAcstWhatsAppWorker();
     startFeeReceiptEmailWorker();
     startAttendanceEmailWorker();
     startClassAssignmentEmailWorker();
