@@ -548,10 +548,12 @@ export default function Home() {
               <div className="clean-topper-caption">
                 <div className="clean-topper-name">Mohit</div>
                 <div className="clean-topper-mid-row">
-                  <span className="clean-topper-air">AIR-7984</span>
+                  <div className="clean-topper-rank-group">
+                    <span className="clean-topper-air">AIR-7984</span>
+                    <span className="clean-topper-exam">JEE-ADVANCE(2026)</span>
+                  </div>
                   <span className="clean-topper-institute">IIIT-SONIPAT</span>
                 </div>
-                <div className="clean-topper-exam">JEE-ADVANCE(2026)</div>
               </div>
             </Reveal>
           </div>
@@ -638,10 +640,12 @@ export default function Home() {
               <div className="clean-topper-caption">
                 <div className="clean-topper-name">Tannu</div>
                 <div className="clean-topper-mid-row">
-                  <span className="clean-topper-air">AIR-10635</span>
+                  <div className="clean-topper-rank-group">
+                    <span className="clean-topper-air">AIR-10635</span>
+                    <span className="clean-topper-exam">NEET(2026)</span>
+                  </div>
                   <span className="clean-topper-institute">SINGRENI INSTITUTE OF MEDICAL SCIENCE</span>
                 </div>
-                <div className="clean-topper-exam">NEET(2026)</div>
               </div>
             </Reveal>
 
