@@ -2558,28 +2558,17 @@ h1, h2, h3, h4, h5, h6 {
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 768px) {
   .review-slider-shell {
     padding-inline: 0;
   }
 
   .review-nav-btn {
-    top: 170px;
-    width: 38px;
-    height: 38px;
-    background: rgba(255, 255, 255, 0.92);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
+    display: none;
   }
+}
 
-  .review-nav-btn.prev {
-    left: 10px;
-  }
-
-  .review-nav-btn.next {
-    right: 10px;
-  }
-
+@media (max-width: 600px) {
   .review-card {
     flex-basis: 100%;
     padding: 14px;
