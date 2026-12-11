@@ -1,10 +1,10 @@
 
 import { useLocation, Link } from "react-router-dom";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight, ArrowUpRight, BookOpen, GraduationCap,
-  Target, Users, CheckCircle2, Brain,
+  Target, Users, CheckCircle2, Brain, ChevronLeft, ChevronRight,
   ClipboardCheck, Sparkles, Mail, Phone, MapPin, ShieldCheck
 } from "lucide-react";
 import { image } from "framer-motion/client";
@@ -334,10 +334,29 @@ export default function Home() {
   const [submitError, setSubmitError] = useState("");
 
   const reviewSliderRef = useRef(null);
-  const [activeReview, setActiveReview] = useState(0);
-  const [reviewTransitionEnabled, setReviewTransitionEnabled] = useState(true);
-  const [reviewStep, setReviewStep] = useState(0);
   const reviewsForDisplay = studentReviews;
+  const totalReviews = reviewsForDisplay.length;
+  const reviewCloneCount = Math.min(totalReviews, 3);
+  const reviewTrailingCloneCount = Math.min(totalReviews, reviewCloneCount + 2);
+  const maxReviewTrackIndex = reviewCloneCount + totalReviews + (reviewTrailingCloneCount - reviewCloneCount);
+
+  const [activeReview, setActiveReview] = useState(reviewCloneCount);
+  const [reviewTransitionEnabled, setReviewTransitionEnabled] = useState(false);
+  const [reviewStep, setReviewStep] = useState(0);
+  const [isReviewPaused, setIsReviewPaused] = useState(false);
+  const [reviewInteractionTick, setReviewInteractionTick] = useState(0);
+  const [dragOffset, setDragOffset] = useState(0);
+  const [isDraggingReview, setIsDraggingReview] = useState(false);
+
+  const reviewStepRef = useRef(0);
+  const dragStateRef = useRef({
+    active: false,
+    pointerType: null,
+    startX: 0,
+    startY: 0,
+    axis: null,
+    offset: 0,
+  });
 
   const [visibleReviews, setVisibleReviews] = useState(
     typeof window !== "undefined" && window.innerWidth <= 600 ? 1 : 3
@@ -359,6 +378,9 @@ export default function Home() {
     const slider = reviewSliderRef.current;
     if (!slider) return;
 
+    let frame1 = 0;
+    let frame2 = 0;
+
     const updateReviewStep = () => {
       const track = slider.querySelector(".review-track");
       const card = track?.querySelector(".review-card");
@@ -367,58 +389,247 @@ export default function Home() {
       const trackStyle = window.getComputedStyle(track);
       const gap =
         Number.parseFloat(trackStyle.columnGap || trackStyle.gap || "0") || 0;
+      const nextStep = card.getBoundingClientRect().width + gap;
 
-      setReviewStep(card.getBoundingClientRect().width + gap);
+      if (nextStep <= 0 || Math.abs(nextStep - reviewStepRef.current) < 0.5) return;
+
+      reviewStepRef.current = nextStep;
+      setReviewTransitionEnabled(false);
+      setReviewStep(nextStep);
+
+      window.cancelAnimationFrame(frame1);
+      window.cancelAnimationFrame(frame2);
+      frame1 = window.requestAnimationFrame(() => {
+        frame2 = window.requestAnimationFrame(() => {
+          setReviewTransitionEnabled(true);
+        });
+      });
     };
 
     updateReviewStep();
 
     if (typeof ResizeObserver === "undefined") {
       window.addEventListener("resize", updateReviewStep);
-      return () => window.removeEventListener("resize", updateReviewStep);
+      return () => {
+        window.cancelAnimationFrame(frame1);
+        window.cancelAnimationFrame(frame2);
+        window.removeEventListener("resize", updateReviewStep);
+      };
     }
 
     const observer = new ResizeObserver(updateReviewStep);
     observer.observe(slider);
 
-    return () => observer.disconnect();
+    return () => {
+      window.cancelAnimationFrame(frame1);
+      window.cancelAnimationFrame(frame2);
+      observer.disconnect();
+    };
   }, [visibleReviews]);
 
-  // Move forward by one topper every five seconds.
+  const snapReviewWithoutTransition = useCallback((targetIndex) => {
+    setReviewTransitionEnabled(false);
+    setActiveReview(targetIndex);
+
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        setReviewTransitionEnabled(true);
+      });
+    });
+  }, []);
+
+  const goNextReview = (isManual = false) => {
+    if (totalReviews <= 1) return;
+    if (isManual) setReviewInteractionTick((tick) => tick + 1);
+    setReviewTransitionEnabled(true);
+    setActiveReview((current) =>
+      current >= maxReviewTrackIndex ? maxReviewTrackIndex : current + 1
+    );
+  };
+
+  const goPrevReview = (isManual = false) => {
+    if (totalReviews <= 1) return;
+    if (isManual) setReviewInteractionTick((tick) => tick + 1);
+    setReviewTransitionEnabled(true);
+    setActiveReview((current) => (current <= 0 ? 0 : current - 1));
+  };
+
+  const goToReview = (logicalIndex) => {
+    setReviewInteractionTick((tick) => tick + 1);
+    setReviewTransitionEnabled(true);
+    setActiveReview(reviewCloneCount + logicalIndex);
+  };
+
+  // Move forward by one topper every five seconds unless paused or dragging.
   useEffect(() => {
-    if (reviewsForDisplay.length <= 1) return;
+    if (totalReviews <= 1 || isReviewPaused || isDraggingReview) return;
 
     const timer = window.setInterval(() => {
+      setReviewTransitionEnabled(true);
       setActiveReview((current) =>
-        current >= reviewsForDisplay.length ? reviewsForDisplay.length : current + 1
+        current >= maxReviewTrackIndex ? maxReviewTrackIndex : current + 1
       );
     }, 5000);
 
     return () => window.clearInterval(timer);
-  }, [reviewsForDisplay.length]);
+  }, [totalReviews, isReviewPaused, isDraggingReview, reviewInteractionTick, maxReviewTrackIndex]);
 
-  // When the slider reaches the cloned cards, jump back to the first card
-  // without animation. This makes the loop seamless for any number of toppers.
+  // When the slider reaches cloned cards on either side, jump to the matching
+  // real card without animation so looping stays seamless in both directions.
+  const normalizeClonePosition = useCallback(
+    (currentIndex) => {
+      if (currentIndex >= reviewCloneCount + totalReviews) {
+        snapReviewWithoutTransition(currentIndex - totalReviews);
+      } else if (currentIndex < reviewCloneCount) {
+        snapReviewWithoutTransition(currentIndex + totalReviews);
+      }
+    },
+    [reviewCloneCount, totalReviews, snapReviewWithoutTransition]
+  );
+
   const handleReviewTransitionEnd = (event) => {
-    if (event.propertyName !== "transform") return;
+    if (event.target !== event.currentTarget || event.propertyName !== "transform") return;
+    normalizeClonePosition(activeReview);
+  };
 
-    if (activeReview >= reviewsForDisplay.length) {
-      setReviewTransitionEnabled(false);
-      setActiveReview(0);
+  // Fallback snap if transitionend does not fire (e.g. reduced motion or background tab).
+  useEffect(() => {
+    const inCloneZone =
+      activeReview >= reviewCloneCount + totalReviews ||
+      activeReview < reviewCloneCount;
+    if (!inCloneZone) return;
 
-      window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => {
-          setReviewTransitionEnabled(true);
-        });
-      });
+    const fallback = window.setTimeout(() => {
+      normalizeClonePosition(activeReview);
+    }, 650);
+
+    return () => window.clearTimeout(fallback);
+  }, [activeReview, reviewCloneCount, totalReviews, normalizeClonePosition]);
+
+  const finishReviewDrag = () => {
+    const state = dragStateRef.current;
+    if (!state.active) return;
+
+    const finalOffset = state.offset;
+    const wasHorizontal = state.axis === "x";
+
+    dragStateRef.current = {
+      active: false,
+      pointerType: null,
+      startX: 0,
+      startY: 0,
+      axis: null,
+      offset: 0,
+    };
+
+    setIsDraggingReview(false);
+    setDragOffset(0);
+
+    if (wasHorizontal && Math.abs(finalOffset) >= 45) {
+      if (finalOffset < 0) {
+        goNextReview(true);
+      } else {
+        goPrevReview(true);
+      }
     }
   };
 
+  const handleReviewTouchStart = (event) => {
+    if (event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    dragStateRef.current = {
+      active: true,
+      pointerType: "touch",
+      startX: touch.clientX,
+      startY: touch.clientY,
+      axis: null,
+      offset: 0,
+    };
+    setIsDraggingReview(true);
+  };
+
+  const handleReviewTouchMove = (event) => {
+    const state = dragStateRef.current;
+    if (!state.active || state.pointerType !== "touch" || event.touches.length !== 1) return;
+
+    const touch = event.touches[0];
+    const dx = touch.clientX - state.startX;
+    const dy = touch.clientY - state.startY;
+
+    if (!state.axis) {
+      if (Math.hypot(dx, dy) < 8) return;
+      state.axis = Math.abs(dx) >= Math.abs(dy) ? "x" : "y";
+      if (state.axis === "y") {
+        state.active = false;
+        setIsDraggingReview(false);
+        return;
+      }
+    }
+
+    if (state.axis !== "x") return;
+
+    const maxDrag = reviewStep > 0 ? reviewStep * 0.85 : 220;
+    const clamped = Math.max(-maxDrag, Math.min(maxDrag, dx));
+    state.offset = clamped;
+    setDragOffset(clamped);
+  };
+
+  const handleReviewMouseDown = (event) => {
+    if (event.button !== 0) return;
+    dragStateRef.current = {
+      active: true,
+      pointerType: "mouse",
+      startX: event.clientX,
+      startY: event.clientY,
+      axis: null,
+      offset: 0,
+    };
+    setIsDraggingReview(true);
+  };
+
+  const handleReviewMouseMove = (event) => {
+    const state = dragStateRef.current;
+    if (!state.active || state.pointerType !== "mouse") return;
+
+    const dx = event.clientX - state.startX;
+    const dy = event.clientY - state.startY;
+
+    if (!state.axis) {
+      if (Math.hypot(dx, dy) < 6) return;
+      state.axis = Math.abs(dx) >= Math.abs(dy) ? "x" : "y";
+    }
+
+    if (state.axis !== "x") return;
+
+    const maxDrag = reviewStep > 0 ? reviewStep * 0.85 : 220;
+    const clamped = Math.max(-maxDrag, Math.min(maxDrag, dx));
+    state.offset = clamped;
+    setDragOffset(clamped);
+  };
+
+  const handleReviewKeyDown = (event) => {
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      goPrevReview(true);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      goNextReview(true);
+    }
+  };
+
+  const activeLogicalReview =
+    (((activeReview - reviewCloneCount) % totalReviews) + totalReviews) % totalReviews;
+
   const loopedReviews = [
+    ...Array.from(
+      { length: reviewCloneCount },
+      (_, index) =>
+        reviewsForDisplay[(totalReviews - reviewCloneCount + index + totalReviews) % totalReviews]
+    ),
     ...reviewsForDisplay,
     ...Array.from(
-      { length: visibleReviews },
-      (_, index) => reviewsForDisplay[index % reviewsForDisplay.length]
+      { length: reviewTrailingCloneCount },
+      (_, index) => reviewsForDisplay[index % totalReviews]
     ),
   ];
 
@@ -744,66 +955,111 @@ export default function Home() {
               description="Meet our achievers and read about their learning journeys at Y.K. Classes."
             />
 
-            <div className="review-slider" ref={reviewSliderRef}>
-              <div
-                className="review-track"
-                style={{
-                  transform: `translate3d(-${activeReview * reviewStep}px, 0, 0)`,
-                  transition: reviewTransitionEnabled
-                    ? "transform 700ms cubic-bezier(0.22, 1, 0.36, 1)"
-                    : "none",
-                }}
-                onTransitionEnd={handleReviewTransitionEnd}
+            <div
+              className="review-slider-shell"
+              onMouseEnter={() => setIsReviewPaused(true)}
+              onMouseLeave={() => {
+                setIsReviewPaused(false);
+                finishReviewDrag();
+              }}
+              onKeyDown={handleReviewKeyDown}
+              tabIndex={0}
+              role="region"
+              aria-roledescription="carousel"
+              aria-label="Our toppers results slider"
+            >
+              <button
+                type="button"
+                className="review-nav-btn prev"
+                onClick={() => goPrevReview(true)}
+                aria-label="Previous topper"
               >
-                {loopedReviews.map((review, index) => (
-                  <article className="review-card" key={`${review.name}-${index}`}>
-                    <div className="review-photo-wrap">
-                      <img
-                        className="review-photo-brand-logo"
-                        src="/logo.png"
-                        alt="Y.K. Classes"
-                        loading="eager"
-                      />
-                      <img
-                        className="review-photo topper-image"
-                        src={review.image}
-                        alt={`${review.name} - Y.K. Classes topper`}
-                        loading={index < visibleReviews ? "eager" : "lazy"}
-                        onError={(event) => {
-                          event.currentTarget.hidden = true;
-                          const fallback = event.currentTarget.nextElementSibling;
-                          if (fallback) fallback.hidden = false;
-                        }}
-                      />
-                      <div className="review-photo-fallback" hidden>
-                        <GraduationCap size={34} />
-                        <span>Add topper photo</span>
-                      </div>
-                    </div>
+                <ChevronLeft size={22} />
+              </button>
 
-                    <div className="review-card-content">
-                      <span className="review-quote-mark">“</span>
-                      <p className="review-quote">{review.quote}</p>
-
-                      <div className="review-student">
-                        <div className="review-avatar">
-                          {review.name.charAt(0)}
-                        </div>
-                        <div>
-                          <h3>{review.name}</h3>
-                          <p>{review.course}</p>
-                          <span>{review.institute}</span>
-                          {review.air && (
-                            <span className="review-rank">
-                              AIR {review.air.replace(/^AIR\s*/i, "")}
-                            </span>
-                          )}
+              <div
+                className={`review-slider${isDraggingReview ? " is-dragging" : ""}`}
+                ref={reviewSliderRef}
+                onTouchStart={handleReviewTouchStart}
+                onTouchMove={handleReviewTouchMove}
+                onTouchEnd={finishReviewDrag}
+                onTouchCancel={finishReviewDrag}
+                onMouseDown={handleReviewMouseDown}
+                onMouseMove={handleReviewMouseMove}
+                onMouseUp={finishReviewDrag}
+              >
+                <div
+                  className="review-track"
+                  style={{
+                    transform: `translate3d(${-activeReview * reviewStep + dragOffset}px, 0, 0)`,
+                    transition:
+                      reviewStep > 0 && reviewTransitionEnabled && !isDraggingReview
+                        ? "transform 550ms cubic-bezier(0.22, 1, 0.36, 1)"
+                        : "none",
+                  }}
+                  onTransitionEnd={handleReviewTransitionEnd}
+                >
+                  {loopedReviews.map((review, index) => (
+                    <article className="review-card" key={`${review.name}-${index}`}>
+                      <div className="review-photo-wrap">
+                        <img
+                          className="review-photo-brand-logo"
+                          src="/logo.png"
+                          alt="Y.K. Classes"
+                          loading="eager"
+                          draggable={false}
+                        />
+                        <img
+                          className="review-photo topper-image"
+                          src={review.image}
+                          alt={`${review.name} - Y.K. Classes topper`}
+                          loading={index < reviewCloneCount + visibleReviews ? "eager" : "lazy"}
+                          draggable={false}
+                          onError={(event) => {
+                            event.currentTarget.hidden = true;
+                            const fallback = event.currentTarget.nextElementSibling;
+                            if (fallback) fallback.hidden = false;
+                          }}
+                        />
+                        <div className="review-photo-fallback" hidden>
+                          <GraduationCap size={34} />
+                          <span>Add topper photo</span>
                         </div>
                       </div>
-                    </div>
-                  </article>
-                ))}
+
+                      <div className="review-card-content">
+                        <span className="review-quote-mark">“</span>
+                        <p className="review-quote">{review.quote}</p>
+
+                        <div className="review-student">
+                          <div className="review-avatar">
+                            {review.name.charAt(0)}
+                          </div>
+                          <div>
+                            <h3>{review.name}</h3>
+                            <p>{review.course}</p>
+                            <span>{review.institute}</span>
+                            {review.air && (
+                              <span className="review-rank">
+                                AIR {review.air.replace(/^AIR\s*/i, "")}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
               </div>
+
+              <button
+                type="button"
+                className="review-nav-btn next"
+                onClick={() => goNextReview(true)}
+                aria-label="Next topper"
+              >
+                <ChevronRight size={22} />
+              </button>
             </div>
 
             <div className="review-dots">
@@ -811,11 +1067,8 @@ export default function Home() {
                 <button
                   key={`${review.name}-dot-${index}`}
                   type="button"
-                  className={activeReview % reviewsForDisplay.length === index ? "active" : ""}
-                  onClick={() => {
-                    setReviewTransitionEnabled(true);
-                    setActiveReview(index);
-                  }}
+                  className={activeLogicalReview === index ? "active" : ""}
+                  onClick={() => goToReview(index)}
                   aria-label={`Show ${review.name}`}
                 />
               ))}
