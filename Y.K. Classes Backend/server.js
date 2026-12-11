@@ -7,6 +7,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Razorpay from "razorpay";
 import { getSupabaseAdmin } from "./shared/supabaseAdmin.js";
+import {
+    initRedis,
+    closeRedis,
+    getRedisStatus,
+    withCache,
+    cacheDel,
+    checkRateLimit
+} from "./shared/redisClient.js";
 import nodemailer from "nodemailer";
 
 dotenv.config();
@@ -14,7 +22,18 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const CACHE_KEYS = {
+    PUBLIC_REVIEWS: "yk:public:reviews",
+    PUBLIC_FEE_PLANS: "yk:public:fee-plans",
+    PUBLIC_ADMISSION_STATUS: "yk:public:admission-status",
+    PUBLIC_ACST_BATCHES: "yk:public:acst-batches",
+    PUBLIC_ACST_COUPONS: "yk:public:acst-active-coupons",
+    PUBLIC_ACST_SCHOLARSHIP: "yk:public:acst-scholarship"
+};
+
 const app = express();
+// Respect X-Forwarded-For / X-Forwarded-Proto when running behind Nginx on AWS EC2.
+app.set("trust proxy", 1);
 
 const allowedOrigins = (
     process.env.CORS_ORIGINS ||
@@ -307,30 +326,42 @@ async function getStoredAcstPaymentIntent(paymentIntentId) {
 // Coupon validation and payment pricing remain server-controlled.
 app.get("/api/acst/active-coupons", async (req, res) => {
     try {
-        const supabase = getSupabaseAdmin();
+        const { data: payload, cacheHit } = await withCache(
+            CACHE_KEYS.PUBLIC_ACST_COUPONS,
+            60,
+            async () => {
+                const supabase = getSupabaseAdmin();
 
-        const { data, error } = await supabase.rpc(
-            "api_list_active_acst_coupons"
+                const { data, error } = await supabase.rpc(
+                    "api_list_active_acst_coupons"
+                );
+
+                if (error) {
+                    console.error("Active ACST coupons lookup error:", error.message);
+                    throw new HttpError(503, "Active coupons are temporarily unavailable.");
+                }
+
+                return {
+                    success: true,
+                    coupons: (data || []).map(coupon => ({
+                        code: coupon.code,
+                        discountType: coupon.discount_type,
+                        discountValue: Number(coupon.discount_value)
+                    }))
+                };
+            }
         );
 
-        if (error) {
-            console.error("Active ACST coupons lookup error:", error.message);
-
-            return res.status(503).json({
+        res.set("X-Cache", cacheHit ? "HIT" : "MISS");
+        return res.status(200).json(payload);
+    } catch (error) {
+        if (error instanceof HttpError) {
+            return res.status(error.statusCode).json({
                 success: false,
-                message: "Active coupons are temporarily unavailable."
+                message: error.message
             });
         }
 
-        return res.status(200).json({
-            success: true,
-            coupons: (data || []).map(coupon => ({
-                code: coupon.code,
-                discountType: coupon.discount_type,
-                discountValue: Number(coupon.discount_value)
-            }))
-        });
-    } catch (error) {
         console.error("Active ACST coupons API error:", error.message);
 
         return res.status(500).json({
@@ -868,121 +899,130 @@ app.post("/api/acst/razorpay-webhook", async (req, res) => {
 // and batch-specific registration window are both required before checkout.
 app.get("/api/acst/batches", async (req, res) => {
     try {
-        const supabase = getSupabaseAdmin();
-        const now = new Date();
+        const { data: payload, cacheHit } = await withCache(
+            CACHE_KEYS.PUBLIC_ACST_BATCHES,
+            60,
+            async () => {
+                const supabase = getSupabaseAdmin();
+                const now = new Date();
 
-        const [settingsResult, batchesResult] = await Promise.all([
-            supabase
-                .from("admission_settings")
-                .select("admissions_open, closed_message")
-                .eq("id", 1)
-                .single(),
-            supabase
-                .from("batches")
-                .select(`
-                    id,
-                    batch_name,
-                    batch_type,
-                    academic_year_id,
-                    starts_on,
-                    start_date_published_at,
-                    ends_on,
-                    registration_opens_at,
-                    registration_closes_at,
-                    is_active,
-                    course:courses!batches_course_id_fkey (
-                        course_name,
-                        is_active,
-                        class:classes!courses_class_code_fkey (
-                            class_name,
-                            is_active
-                        )
-                    )
-                `)
-                .not("batch_type", "is", null)
-                .order("created_at", { ascending: true })
-        ]);
+                const [settingsResult, batchesResult] = await Promise.all([
+                    supabase
+                        .from("admission_settings")
+                        .select("admissions_open, closed_message")
+                        .eq("id", 1)
+                        .single(),
+                    supabase
+                        .from("batches")
+                        .select(`
+                            id,
+                            batch_name,
+                            batch_type,
+                            academic_year_id,
+                            starts_on,
+                            start_date_published_at,
+                            ends_on,
+                            registration_opens_at,
+                            registration_closes_at,
+                            is_active,
+                            course:courses!batches_course_id_fkey (
+                                course_name,
+                                is_active,
+                                class:classes!courses_class_code_fkey (
+                                    class_name,
+                                    is_active
+                                )
+                            )
+                        `)
+                        .not("batch_type", "is", null)
+                        .order("created_at", { ascending: true })
+                ]);
 
-        if (settingsResult.error || batchesResult.error) {
-            console.error("ACST public catalogue error:", settingsResult.error || batchesResult.error);
-            return res.status(500).json({
-                success: false,
-                message: "Could not fetch admission availability."
-            });
-        }
+                if (settingsResult.error || batchesResult.error) {
+                    console.error("ACST public catalogue error:", settingsResult.error || batchesResult.error);
+                    throw new HttpError(500, "Could not fetch admission availability.");
+                }
 
-        const admissionsOpen = settingsResult.data?.admissions_open === true;
-        const validBatches = (batchesResult.data || []).filter(batch =>
-            batch.is_active && batch.course?.is_active && batch.course?.class?.is_active
+                const admissionsOpen = settingsResult.data?.admissions_open === true;
+                const validBatches = (batchesResult.data || []).filter(batch =>
+                    batch.is_active && batch.course?.is_active && batch.course?.class?.is_active
+                );
+
+                const academicYearIds = [...new Set(
+                    validBatches.map(batch => batch.academic_year_id).filter(Boolean)
+                )];
+                let academicYearMap = new Map();
+
+                if (academicYearIds.length) {
+                    const { data: academicYears, error: yearError } = await supabase
+                        .from("academic_years")
+                        .select("id, label")
+                        .in("id", academicYearIds);
+
+                    if (yearError) {
+                        console.error("ACST academic year lookup error:", yearError.message);
+                        throw new HttpError(500, "Could not fetch academic year details.");
+                    }
+
+                    academicYearMap = new Map((academicYears || []).map(year => [year.id, year.label]));
+                }
+
+                const batches = validBatches.map(batch => {
+                    const opensAt = batch.registration_opens_at
+                        ? new Date(batch.registration_opens_at)
+                        : null;
+                    const closesAt = batch.registration_closes_at
+                        ? new Date(batch.registration_closes_at)
+                        : null;
+
+                    let registrationStatus = "closed";
+                    if (admissionsOpen) {
+                        if (!opensAt || !closesAt) {
+                            registrationStatus = "unannounced";
+                        } else if (now < opensAt) {
+                            registrationStatus = "upcoming";
+                        } else if (now <= closesAt) {
+                            registrationStatus = "open";
+                        }
+                    }
+
+                    const startDatePublished = Boolean(batch.start_date_published_at);
+
+                    return {
+                        id: batch.id,
+                        batchName: batch.batch_name,
+                        batchType: batch.batch_type,
+                        className: batch.course?.class?.class_name || null,
+                        courseName: batch.course?.course_name || null,
+                        academicYear: academicYearMap.get(batch.academic_year_id) || null,
+                        startsOn: startDatePublished ? batch.starts_on : null,
+                        startDatePublished,
+                        endsOn: batch.ends_on,
+                        registrationOpensAt: batch.registration_opens_at,
+                        registrationClosesAt: batch.registration_closes_at,
+                        registrationStatus
+                    };
+                });
+
+                return {
+                    success: true,
+                    admissionsOpen,
+                    closedMessage: settingsResult.data?.closed_message || "Sorry, registrations for Admission are closed now.",
+                    count: batches.length,
+                    batches
+                };
+            }
         );
 
-        const academicYearIds = [...new Set(
-            validBatches.map(batch => batch.academic_year_id).filter(Boolean)
-        )];
-        let academicYearMap = new Map();
-
-        if (academicYearIds.length) {
-            const { data: academicYears, error: yearError } = await supabase
-                .from("academic_years")
-                .select("id, label")
-                .in("id", academicYearIds);
-
-            if (yearError) {
-                console.error("ACST academic year lookup error:", yearError.message);
-                return res.status(500).json({
-                    success: false,
-                    message: "Could not fetch academic year details."
-                });
-            }
-
-            academicYearMap = new Map((academicYears || []).map(year => [year.id, year.label]));
-        }
-
-        const batches = validBatches.map(batch => {
-            const opensAt = batch.registration_opens_at
-                ? new Date(batch.registration_opens_at)
-                : null;
-            const closesAt = batch.registration_closes_at
-                ? new Date(batch.registration_closes_at)
-                : null;
-
-            let registrationStatus = "closed";
-            if (admissionsOpen) {
-                if (!opensAt || !closesAt) {
-                    registrationStatus = "unannounced";
-                } else if (now < opensAt) {
-                    registrationStatus = "upcoming";
-                } else if (now <= closesAt) {
-                    registrationStatus = "open";
-                }
-            }
-
-            const startDatePublished = Boolean(batch.start_date_published_at);
-
-            return {
-                id: batch.id,
-                batchName: batch.batch_name,
-                batchType: batch.batch_type,
-                className: batch.course?.class?.class_name || null,
-                courseName: batch.course?.course_name || null,
-                academicYear: academicYearMap.get(batch.academic_year_id) || null,
-                startsOn: startDatePublished ? batch.starts_on : null,
-                startDatePublished,
-                endsOn: batch.ends_on,
-                registrationOpensAt: batch.registration_opens_at,
-                registrationClosesAt: batch.registration_closes_at,
-                registrationStatus
-            };
-        });
-
-        return res.status(200).json({
-            success: true,
-            admissionsOpen,
-            closedMessage: settingsResult.data?.closed_message || "Sorry, registrations for Admission are closed now.",
-            count: batches.length,
-            batches
-        });
+        res.set("X-Cache", cacheHit ? "HIT" : "MISS");
+        return res.status(200).json(payload);
     } catch (error) {
+        if (error instanceof HttpError) {
+            return res.status(error.statusCode).json({
+                success: false,
+                message: error.message
+            });
+        }
         console.error("ACST batches API error:", error);
         return res.status(500).json({
             success: false,
@@ -998,128 +1038,140 @@ app.get("/api/acst/batches", async (req, res) => {
 
 app.get("/api/public/fee-plans", async (req, res) => {
     try {
-        const supabase = getSupabaseAdmin();
+        const { data: payload, cacheHit } = await withCache(
+            CACHE_KEYS.PUBLIC_FEE_PLANS,
+            120,
+            async () => {
+                const supabase = getSupabaseAdmin();
 
-        const [
-            { data: plans, error: plansError },
-            { data: courses, error: coursesError },
-            { data: classes, error: classesError },
-            { data: years, error: yearsError },
-            { data: templates, error: templatesError }
-        ] = await Promise.all([
-            supabase
-                .from("fee_plans")
-                .select("*")
-                .eq("is_active", true),
+                const [
+                    { data: plans, error: plansError },
+                    { data: courses, error: coursesError },
+                    { data: classes, error: classesError },
+                    { data: years, error: yearsError },
+                    { data: templates, error: templatesError }
+                ] = await Promise.all([
+                    supabase
+                        .from("fee_plans")
+                        .select("*")
+                        .eq("is_active", true),
 
-            supabase
-                .from("courses")
-                .select("id, class_code, course_name, category, is_active"),
+                    supabase
+                        .from("courses")
+                        .select("id, class_code, course_name, category, is_active"),
 
-            supabase
-                .from("classes")
-                .select("class_code, class_name, is_active"),
+                    supabase
+                        .from("classes")
+                        .select("class_code, class_name, is_active"),
 
-            supabase
-                .from("academic_years")
-                .select("id, label, is_current")
-                .eq("is_current", true),
+                    supabase
+                        .from("academic_years")
+                        .select("id, label, is_current")
+                        .eq("is_current", true),
 
-            supabase
-                .from("fee_plan_installment_templates")
-                .select("*")
-                .order("installment_number", { ascending: true })
-        ]);
+                    supabase
+                        .from("fee_plan_installment_templates")
+                        .select("*")
+                        .order("installment_number", { ascending: true })
+                ]);
 
-        const error =
-            plansError ||
-            coursesError ||
-            classesError ||
-            yearsError ||
-            templatesError;
+                const error =
+                    plansError ||
+                    coursesError ||
+                    classesError ||
+                    yearsError ||
+                    templatesError;
 
-        if (error) {
-            console.error("Public fee plans lookup error:", error.message);
+                if (error) {
+                    console.error("Public fee plans lookup error:", error.message);
+                    throw new HttpError(500, "Could not load fee details.");
+                }
 
-            return res.status(500).json({
-                success: false,
-                message: "Could not load fee details."
-            });
-        }
+                const currentYear = (years || [])[0];
 
-        const currentYear = (years || [])[0];
+                if (!currentYear) {
+                    return {
+                        success: true,
+                        academicYear: null,
+                        feePlans: []
+                    };
+                }
 
-        if (!currentYear) {
-            return res.status(200).json({
-                success: true,
-                academicYear: null,
-                feePlans: []
-            });
-        }
-
-        const courseMap = new Map(
-            (courses || []).map(item => [item.id, item])
-        );
-
-        const classMap = new Map(
-            (classes || []).map(item => [item.class_code, item])
-        );
-
-        const templateMap = new Map();
-
-        for (const template of templates || []) {
-            if (!templateMap.has(template.fee_plan_id)) {
-                templateMap.set(template.fee_plan_id, []);
-            }
-
-            templateMap.get(template.fee_plan_id).push(template);
-        }
-
-        const feePlans = (plans || [])
-            .filter(plan => plan.academic_year_id === currentYear.id)
-            .filter(plan => {
-                const course = courseMap.get(plan.course_id);
-                const classInfo = course
-                    ? classMap.get(course.class_code)
-                    : null;
-
-                return (
-                    course?.is_active === true &&
-                    classInfo?.is_active === true
+                const courseMap = new Map(
+                    (courses || []).map(item => [item.id, item])
                 );
-            })
-            .map(plan => {
-                const course = courseMap.get(plan.course_id);
-                const classInfo = classMap.get(course.class_code);
+
+                const classMap = new Map(
+                    (classes || []).map(item => [item.class_code, item])
+                );
+
+                const templateMap = new Map();
+
+                for (const template of templates || []) {
+                    if (!templateMap.has(template.fee_plan_id)) {
+                        templateMap.set(template.fee_plan_id, []);
+                    }
+
+                    templateMap.get(template.fee_plan_id).push(template);
+                }
+
+                const feePlans = (plans || [])
+                    .filter(plan => plan.academic_year_id === currentYear.id)
+                    .filter(plan => {
+                        const course = courseMap.get(plan.course_id);
+                        const classInfo = course
+                            ? classMap.get(course.class_code)
+                            : null;
+
+                        return (
+                            course?.is_active === true &&
+                            classInfo?.is_active === true
+                        );
+                    })
+                    .map(plan => {
+                        const course = courseMap.get(plan.course_id);
+                        const classInfo = classMap.get(course.class_code);
+
+                        return {
+                            id: plan.id,
+                            courseId: plan.course_id,
+                            academicYearId: plan.academic_year_id,
+                            batchType: plan.batch_type,
+                            registrationFeePaise: plan.registration_fee_paise,
+                            tuitionFeePaise: plan.tuition_fee_paise,
+
+                            course: {
+                                classCode: course.class_code,
+                                className: classInfo.class_name,
+                                courseName: course.course_name,
+                                category: course.category
+                            },
+
+                            academicYear: currentYear.label,
+
+                            installments: templateMap.get(plan.id) || []
+                        };
+                    });
 
                 return {
-                    id: plan.id,
-                    courseId: plan.course_id,
-                    academicYearId: plan.academic_year_id,
-                    batchType: plan.batch_type,
-                    registrationFeePaise: plan.registration_fee_paise,
-                    tuitionFeePaise: plan.tuition_fee_paise,
-
-                    course: {
-                        classCode: course.class_code,
-                        className: classInfo.class_name,
-                        courseName: course.course_name,
-                        category: course.category
-                    },
-
+                    success: true,
                     academicYear: currentYear.label,
-
-                    installments: templateMap.get(plan.id) || []
+                    feePlans
                 };
-            });
+            }
+        );
 
-        return res.status(200).json({
-            success: true,
-            academicYear: currentYear.label,
-            feePlans
-        });
+        res.set("X-Cache", cacheHit ? "HIT" : "MISS");
+        return res.status(200).json(payload);
 
     } catch (error) {
+        if (error instanceof HttpError) {
+            return res.status(error.statusCode).json({
+                success: false,
+                message: error.message
+            });
+        }
+
         console.error("Public fee plans API error:", error);
 
         return res.status(500).json({
@@ -1134,48 +1186,60 @@ app.get("/api/public/fee-plans", async (req, res) => {
 // rendered by the website while admissionsOpen is false.
 app.get("/api/public/admission-status", async (req, res) => {
     try {
-        const supabase = getSupabaseAdmin();
-        const { data, error } = await supabase
-            .from("admission_settings")
-            .select(`
-                acst_registration_fee_paise,
-                admissions_open,
-                closed_message,
-                annual_registration_open_month,
-                annual_registration_open_day,
-                annual_registration_close_month,
-                annual_registration_close_day,
-                updated_at
-            `)
-            .eq("id", 1)
-            .single();
+        const { data: payload, cacheHit } = await withCache(
+            CACHE_KEYS.PUBLIC_ADMISSION_STATUS,
+            60,
+            async () => {
+                const supabase = getSupabaseAdmin();
+                const { data, error } = await supabase
+                    .from("admission_settings")
+                    .select(`
+                        acst_registration_fee_paise,
+                        admissions_open,
+                        closed_message,
+                        annual_registration_open_month,
+                        annual_registration_open_day,
+                        annual_registration_close_month,
+                        annual_registration_close_day,
+                        updated_at
+                    `)
+                    .eq("id", 1)
+                    .single();
 
-        if (error || !data) {
-            console.error("Public admission status error:", error?.message);
-            return res.status(503).json({
+                if (error || !data) {
+                    console.error("Public admission status error:", error?.message);
+                    throw new HttpError(503, "Admission status is temporarily unavailable.");
+                }
+
+                return {
+                    success: true,
+                    admissionsOpen: data.admissions_open,
+                    acstRegistrationFeePaise: data.acst_registration_fee_paise,
+                    closedMessage: data.closed_message,
+                    annualWindow: {
+                        opens: {
+                            month: data.annual_registration_open_month,
+                            day: data.annual_registration_open_day
+                        },
+                        closes: {
+                            month: data.annual_registration_close_month,
+                            day: data.annual_registration_close_day
+                        }
+                    },
+                    updatedAt: data.updated_at
+                };
+            }
+        );
+
+        res.set("X-Cache", cacheHit ? "HIT" : "MISS");
+        return res.status(200).json(payload);
+    } catch (error) {
+        if (error instanceof HttpError) {
+            return res.status(error.statusCode).json({
                 success: false,
-                message: "Admission status is temporarily unavailable."
+                message: error.message
             });
         }
-
-        return res.status(200).json({
-            success: true,
-            admissionsOpen: data.admissions_open,
-            acstRegistrationFeePaise: data.acst_registration_fee_paise,
-            closedMessage: data.closed_message,
-            annualWindow: {
-                opens: {
-                    month: data.annual_registration_open_month,
-                    day: data.annual_registration_open_day
-                },
-                closes: {
-                    month: data.annual_registration_close_month,
-                    day: data.annual_registration_close_day
-                }
-            },
-            updatedAt: data.updated_at
-        });
-    } catch (error) {
         console.error("Public admission status error:", error.message);
         return res.status(500).json({ success: false, message: "Internal server error." });
     }
@@ -2392,6 +2456,30 @@ function startFeeOverdueReminderWorker() {
 
 const adminRouter = express.Router();
 adminRouter.use(requireAdmin);
+// Automatically invalidate public Redis caches whenever an Admin write succeeds.
+adminRouter.use((req, res, next) => {
+    if (req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS") {
+        res.on("finish", () => {
+            if (res.statusCode >= 400) return;
+            const routePath = req.path || "";
+            const keysToClear = [];
+            if (routePath.startsWith("/reviews")) keysToClear.push(CACHE_KEYS.PUBLIC_REVIEWS);
+            if (routePath.startsWith("/fee-plans") || routePath.startsWith("/courses")) {
+                keysToClear.push(CACHE_KEYS.PUBLIC_FEE_PLANS, CACHE_KEYS.PUBLIC_ACST_BATCHES);
+            }
+            if (routePath.startsWith("/admission-control") || routePath.startsWith("/acst-registration-fee")) {
+                keysToClear.push(CACHE_KEYS.PUBLIC_ADMISSION_STATUS, CACHE_KEYS.PUBLIC_ACST_BATCHES);
+            }
+            if (routePath.startsWith("/coupons")) keysToClear.push(CACHE_KEYS.PUBLIC_ACST_COUPONS);
+            if (routePath.startsWith("/acst-scholarship")) keysToClear.push(CACHE_KEYS.PUBLIC_ACST_SCHOLARSHIP);
+            if (routePath.startsWith("/batches")) keysToClear.push(CACHE_KEYS.PUBLIC_ACST_BATCHES);
+            if (keysToClear.length) {
+                void cacheDel(keysToClear);
+            }
+        });
+    }
+    next();
+});
 
 adminRouter.get("/resumes", async (req, res) => {
     try {
@@ -2753,11 +2841,19 @@ adminRouter.post("/resumes/:resumeId/action", async (req, res) => {
 // Student reviews: submissions remain pending until Admin publishes them.
 app.get("/api/public/reviews", async (req, res) => {
     try {
-        const { data, error } = await getSupabaseAdmin().from("reviews")
-            .select("id, display_name, course_label, rating, review_text, approved_at, created_at")
-            .eq("status", "approved").order("approved_at", { ascending: false }).limit(100);
-        if (error) throw error;
-        return res.json({ success: true, reviews: data || [] });
+        const { data: payload, cacheHit } = await withCache(
+            CACHE_KEYS.PUBLIC_REVIEWS,
+            120,
+            async () => {
+                const { data, error } = await getSupabaseAdmin().from("reviews")
+                    .select("id, display_name, course_label, rating, review_text, approved_at, created_at")
+                    .eq("status", "approved").order("approved_at", { ascending: false }).limit(100);
+                if (error) throw error;
+                return { success: true, reviews: data || [] };
+            }
+        );
+        res.set("X-Cache", cacheHit ? "HIT" : "MISS");
+        return res.json(payload);
     } catch (error) {
         console.error("Public reviews error:", error.message);
         return res.status(500).json({ success: false, message: "Could not load published reviews." });
@@ -7294,20 +7390,24 @@ adminRouter.get("/acst-analytics", async (req, res) => {
 // Public ACST results: expose only published session dates and DOB-verified individual results.
 const acstResultLookupAttempts = new Map();
 const studentLoginAttempts = new Map();
-function allowStudentLoginAttempt(req, action) {
+async function allowStudentLoginAttempt(req, action) {
     const ip = String(req.ip || req.socket?.remoteAddress || "unknown");
     const key = `${action}:${ip}`;
-    const now = Date.now();
-    const windowMs = 10 * 60 * 1000;
+    const windowSeconds = 10 * 60;
+    const windowMs = windowSeconds * 1000;
     const limit = action === "request" ? 5 : 12;
-    const current = studentLoginAttempts.get(key) || { count: 0, resetAt: now + windowMs };
-    if (current.resetAt <= now) { current.count = 0; current.resetAt = now + windowMs; }
-    current.count += 1;
-    studentLoginAttempts.set(key, current);
-    if (studentLoginAttempts.size > 5000) {
-        for (const [entryKey, value] of studentLoginAttempts) if (value.resetAt <= now) studentLoginAttempts.delete(entryKey);
-    }
-    return current.count <= limit;
+
+    return checkRateLimit(key, limit, windowSeconds, () => {
+        const now = Date.now();
+        const current = studentLoginAttempts.get(key) || { count: 0, resetAt: now + windowMs };
+        if (current.resetAt <= now) { current.count = 0; current.resetAt = now + windowMs; }
+        current.count += 1;
+        studentLoginAttempts.set(key, current);
+        if (studentLoginAttempts.size > 5000) {
+            for (const [entryKey, value] of studentLoginAttempts) if (value.resetAt <= now) studentLoginAttempts.delete(entryKey);
+        }
+        return current.count <= limit;
+    });
 }
 function allowAcstResultLookup(req) {
     const ip = req.ip || req.socket?.remoteAddress || "unknown";
@@ -7335,16 +7435,25 @@ app.post("/api/public/acst-results/:sessionId/check", (req, res) => {
 // Public ACST Scholarship API
 app.get("/api/public/acst-scholarship", async (req, res) => {
     try {
-        const { data, error } = await getSupabaseAdmin().rpc(
-            "get_public_acst_scholarship"
+        const { data: payload, cacheHit } = await withCache(
+            CACHE_KEYS.PUBLIC_ACST_SCHOLARSHIP,
+            300,
+            async () => {
+                const { data, error } = await getSupabaseAdmin().rpc(
+                    "get_public_acst_scholarship"
+                );
+
+                if (error) throw error;
+
+                return {
+                    success: true,
+                    scholarship: data,
+                };
+            }
         );
 
-        if (error) throw error;
-
-        return res.json({
-            success: true,
-            scholarship: data,
-        });
+        res.set("X-Cache", cacheHit ? "HIT" : "MISS");
+        return res.json(payload);
     } catch (error) {
         console.error("Public ACST scholarship error:", error);
 
@@ -7359,7 +7468,7 @@ app.get("/api/public/acst-scholarship", async (req, res) => {
 // Student Portal direct sign-in: roll number + DDMMYYYY DOB.
 // The DOB is checked server-side and is never stored as a password.
 app.post("/api/student/login/dob", async (req, res) => {
-    if (!allowStudentLoginAttempt(req, "dob")) return res.status(429).json({ success: false, message: "Too many login attempts. Please try again later." });
+    if (!(await allowStudentLoginAttempt(req, "dob"))) return res.status(429).json({ success: false, message: "Too many login attempts. Please try again later." });
     try {
         const rollNumber = String(req.body?.rollNumber || "").trim();
         const dobDigits = String(req.body?.dateOfBirth || "").replace(/\D/g, "");
@@ -9368,7 +9477,9 @@ app.use("/api/admin", adminRouter);
 app.get("/api/health", (req, res) => {
     return res.status(200).json({
         success: true,
-        message: "Y.K. Classes Backend is running!"
+        message: "Y.K. Classes Backend is running!",
+        uptimeSeconds: Math.round(process.uptime()),
+        redis: getRedisStatus()
     });
 });
 
@@ -9412,8 +9523,10 @@ app.get("/api/test-supabase", async (req, res) => {
 
 const PORT = process.env.PORT || 5001;
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
     console.log(`Y.K. Classes Backend running at http://localhost:${PORT}`);
+
+    void initRedis();
 
     startAcstEmailWorker();
     startFeeReceiptEmailWorker();
@@ -9425,3 +9538,25 @@ app.listen(PORT, () => {
     startAcstSessionCompletionWorker();
     startFeeOverdueReminderWorker();
 });
+
+let shuttingDown = false;
+async function gracefulShutdown(signal) {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`Received ${signal}. Shutting down Y.K. Classes Backend gracefully...`);
+
+    const forceTimer = setTimeout(() => {
+        console.error("Graceful shutdown timed out; forcing exit.");
+        process.exit(1);
+    }, 10_000);
+    forceTimer.unref();
+
+    server.close(async () => {
+        await closeRedis();
+        clearTimeout(forceTimer);
+        process.exit(0);
+    });
+}
+
+process.on("SIGINT", () => { void gracefulShutdown("SIGINT"); });
+process.on("SIGTERM", () => { void gracefulShutdown("SIGTERM"); });
