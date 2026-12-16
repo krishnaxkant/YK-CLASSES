@@ -70,18 +70,27 @@ select {
   font: inherit;
 }
 
-button,
-a {
+*,
+*::before,
+*::after {
   -webkit-tap-highlight-color: transparent;
 }
 
+button:focus,
 button:focus-visible,
+a:focus,
 a:focus-visible,
+input:focus,
 input:focus-visible,
+select:focus,
 select:focus-visible,
-textarea:focus-visible {
-  outline: 3px solid rgba(37, 99, 235, 0.4);
-  outline-offset: 3px;
+textarea:focus,
+textarea:focus-visible,
+[tabindex]:focus,
+[tabindex]:focus-visible,
+summary:focus,
+summary:focus-visible {
+  outline: none !important;
 }
 
 img {
@@ -1497,8 +1506,9 @@ h1, h2, h3, h4, h5, h6 {
 .form-fields input:focus,
 .form-fields select:focus,
 .form-fields textarea:focus {
-  outline: 2px solid #b5c9ec;
-  border-color: var(--blue);
+  outline: none;
+  border-color: #64748b;
+  box-shadow: none;
 }
 
 .optional {
@@ -2317,10 +2327,10 @@ h1, h2, h3, h4, h5, h6 {
   outline: none;
 }
 
+.review-slider-shell:focus,
 .review-slider-shell:focus-visible {
-  border-radius: 18px;
-  outline: 2px solid rgba(37, 99, 235, 0.35);
-  outline-offset: 6px;
+  outline: none !important;
+  box-shadow: none !important;
 }
 
 .review-slider {
@@ -4894,8 +4904,8 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .acst-coupon-entry input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+  border-color: #64748b;
+  box-shadow: none;
 }
 
 .acst-coupon-apply {
@@ -4980,8 +4990,8 @@ h1, h2, h3, h4, h5, h6 {
 
 .acst-registration-form input:focus,
 .acst-registration-form select:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3.5px rgba(37, 99, 235, 0.15);
+  border-color: #64748b;
+  box-shadow: none;
 }
 
 .acst-registration-form input[readonly] {
@@ -7971,6 +7981,29 @@ h1, h2, h3, h4, h5, h6 {
     width: 100%;
     justify-content: center;
   }
+}
+
+/* Global Clean Minimal Focus Override across all website pages */
+*:focus,
+*:focus-visible {
+  outline: none !important;
+}
+
+input:focus,
+select:focus,
+textarea:focus,
+button:focus,
+button:focus-visible,
+a:focus,
+a:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):focus,
+select:focus,
+textarea:focus {
+  border-color: #64748b !important;
 }
 
 

@@ -6515,35 +6515,30 @@ function AdminPortalApp() {
       <main className="admin-main">
         <header className="topbar">
           <div>
-            <span className="overline">Y.K. CLASSES / ADMIN / WORKSPACE</span>
+            <span className="overline">Y.K. CLASSES / ADMIN</span>
             <h1>
-              {activeSection === "acst"
-                ? (activeAcstPage === "home" ? "ACST Management" : acstPageTitles[activeAcstPage])
-                : activeSection === "yksat"
-                  ? "YKSAT Management"
-                  : activeSection === "admissions"
-                    ? "Admissions Desk"
-                    : activeSection === "students"
-                      ? "Students"
-                      : activeSection === "faculty-meetings"
-                        ? "Faculty Meetings"
-                        : activeSection === "reviews"
-                          ? "Student Reviews"
-                        : activeSection === "resumes"
-                          ? "Resumes"
-                        : activeSection === "complaints"
-                          ? "Student Complaints"
-                          : activeSection === "class-assignments"
-                            ? "Class Assignments"
-                        : activeSection === "faculty"
-                          ? "Faculty Management"
-                        : activeSection === "receipts"
-                          ? "Fee Receipts"
-                        : activeSection === "fees"
-                          ? "Fee Management"
-                        : activeSection === "fee-creation"
-                          ? "Fee Creation"
-                          : "Building Layout Designer"}
+              {(() => {
+                if (activeSection === "acst") {
+                  return activeAcstPage === "home" ? "ACST Management" : acstPageTitles[activeAcstPage];
+                }
+                const sectionTitles = {
+                  yksat: "YKSAT Management",
+                  admissions: "Admissions Desk",
+                  students: "Students",
+                  fees: "Fee Management",
+                  "faculty-meetings": "Faculty Meetings",
+                  reviews: "Student Reviews",
+                  marketing: "Marketing & WhatsApp",
+                  resumes: "Resumes",
+                  complaints: "Student Complaints",
+                  "class-assignments": "Class Assignments",
+                  faculty: "Faculty Management",
+                  receipts: "Fee Receipts",
+                  "fee-creation": "Fee Creation",
+                  "building-layout": "Building Layout Designer",
+                };
+                return sectionTitles[activeSection] || "Admin Workspace";
+              })()}
             </h1>
           </div>
           <div className="topbar-right">

@@ -19,6 +19,12 @@
 
 * {
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+*:focus,
+*:focus-visible {
+  outline: none !important;
 }
 
 body {
@@ -179,8 +185,8 @@ button:disabled {
 .batch-setup-action select:focus,
 .calendar-date-row select:focus,
 .message-label textarea:focus {
-  border-color: #315c99;
-  box-shadow: 0 0 0 3px rgba(49, 92, 153, .1);
+  border-color: #64748b;
+  box-shadow: none;
 }
 
 .primary-button,
@@ -1944,13 +1950,19 @@ button:disabled {
   font-size: 11px;
 }
 
-/* Clear keyboard focus for admins using keyboard navigation */
+/* Clean minimal focus behavior across the admin workspace */
+.admin-shell button:focus,
 .admin-shell button:focus-visible,
+.admin-shell a:focus,
+.admin-shell a:focus-visible,
+.admin-shell input:focus,
 .admin-shell input:focus-visible,
+.admin-shell select:focus,
 .admin-shell select:focus-visible,
+.admin-shell textarea:focus,
 .admin-shell textarea:focus-visible {
-  outline: 3px solid rgba(39, 103, 183, .28);
-  outline-offset: 2px;
+  outline: none !important;
+  box-shadow: none !important;
 }
 
 @media (max-width: 850px) {
@@ -4450,8 +4462,7 @@ button:disabled {
 
 .acst-management-card:focus-visible,
 .acst-back-button:focus-visible {
-  outline: 3px solid rgba(47, 94, 157, 0.22);
-  outline-offset: 3px;
+  outline: none;
 }
 
 .acst-management-card-icon {
@@ -4660,8 +4671,7 @@ button:disabled {
 }
 
 .login-role-option:focus-visible {
-  outline: 3px solid rgba(5, 150, 105, 0.25);
-  outline-offset: 2px;
+  outline: none;
 }
 
 .login-role-option small {
@@ -6954,4 +6964,53 @@ button:disabled {
   .acst-management-grid {
     grid-template-columns: 1fr !important;
   }
+}
+
+/* --- 12. Global Minimal Polish & Zero Click Focus Rings --- */
+button:focus,
+button:focus-visible,
+a:focus,
+a:focus-visible,
+select:focus,
+select:focus-visible,
+[tabindex]:focus,
+[tabindex]:focus-visible,
+summary:focus,
+summary:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):focus,
+textarea:focus,
+select:focus {
+  border-color: #64748b !important;
+}
+
+.admin-search-box:focus-within,
+.resumes-search:focus-within,
+.students-search-wrapper:focus-within {
+  box-shadow: none !important;
+  border-color: #94a3b8 !important;
+}
+
+.topbar {
+  padding-bottom: 16px !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+
+.topbar h1 {
+  letter-spacing: -0.02em;
+}
+
+.panel {
+  border-color: #e2e8f0 !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
 }

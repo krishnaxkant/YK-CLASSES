@@ -48,6 +48,20 @@ function formatDateTime(iso) {
   }
 }
 
+function formatSourceLabel(source) {
+  const labels = {
+    brochure_download: "Brochure",
+    website_enquiry: "Website Enquiry",
+    acst_registration: "ACST Form",
+    yksat_registration: "YKSAT Form",
+    whatsapp_inbound: "WhatsApp Chat",
+    offline_form: "Offline Form",
+    phone_call: "Phone Call",
+    csv_import: "CSV Import",
+  };
+  return labels[source] || source || "Lead";
+}
+
 export default function MarketingWhatsAppManagement({ accessToken, showNotice }) {
   const [subTab, setSubTab] = useState("leads");
 
@@ -367,14 +381,32 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
 
   return (
     <section className="mkt-admin">
-      <div className="mkt-header">
-        <div>
-          <span className="admin-inbox-kicker">GROWTH · WHATSAPP CRM &amp; 2-WAY INBOX</span>
-          <h2>Marketing &amp; WhatsApp Center</h2>
-          <p>
-            Manage opted-in brochure/enquiry/ACST/offline leads, broadcast approved Meta templates, and reply to incoming WhatsApp messages. Admitted students &amp; STOP users are strictly excluded from all campaigns.
-          </p>
+      <div className="mkt-topbar">
+        <div className="mkt-subtabs" role="tablist">
+          <button
+            type="button"
+            className={subTab === "leads" ? "active" : ""}
+            onClick={() => setSubTab("leads")}
+          >
+            <Users size={15} /> Leads ({summary.total})
+          </button>
+          <button
+            type="button"
+            className={subTab === "campaigns" ? "active" : ""}
+            onClick={() => setSubTab("campaigns")}
+          >
+            <Megaphone size={15} /> Send Campaign
+          </button>
+          <button
+            type="button"
+            className={subTab === "inbox" ? "active" : ""}
+            onClick={() => setSubTab("inbox")}
+          >
+            <Inbox size={15} /> WhatsApp Inbox
+            {totalUnread > 0 && <span className="mkt-badge-red">{totalUnread}</span>}
+          </button>
         </div>
+
         <button
           type="button"
           className="mkt-refresh-btn"
@@ -384,34 +416,13 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
             void loadInbox();
           }}
         >
-          <RefreshCw size={15} /> Refresh All
+          <RefreshCw size={14} /> Refresh
         </button>
       </div>
 
-      <div className="mkt-subtabs">
-        <button
-          type="button"
-          className={subTab === "leads" ? "active" : ""}
-          onClick={() => setSubTab("leads")}
-        >
-          <Users size={16} /> Leads CRM ({summary.total})
-        </button>
-        <button
-          type="button"
-          className={subTab === "campaigns" ? "active" : ""}
-          onClick={() => setSubTab("campaigns")}
-        >
-          <Megaphone size={16} /> Campaign Broadcaster
-        </button>
-        <button
-          type="button"
-          className={subTab === "inbox" ? "active" : ""}
-          onClick={() => setSubTab("inbox")}
-        >
-          <Inbox size={16} /> 2-Way WhatsApp Inbox
-          {totalUnread > 0 && <span className="mkt-badge-red">{totalUnread}</span>}
-        </button>
-      </div>
+      <p className="mkt-safety-note">
+        <ShieldCheck size={14} /> Admitted students and STOP contacts are automatically excluded from all marketing broadcasts.
+      </p>
 
       {subTab === "leads" && (
         <div className="mkt-panel">
@@ -459,6 +470,7 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
               <option value="brochure_download">Brochure Download</option>
               <option value="website_enquiry">Website Enquiry</option>
               <option value="acst_registration">ACST Registration</option>
+              <option value="yksat_registration">YKSAT Registration</option>
               <option value="whatsapp_inbound">WhatsApp Chat</option>
               <option value="offline_form">Offline Form</option>
               <option value="csv_import">CSV Import</option>
@@ -616,7 +628,7 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
                         {lead.target_exam && <small className="mkt-subtext">{lead.target_exam}</small>}
                       </td>
                       <td>
-                        <span className="mkt-source-tag">{lead.source}</span>
+                        <span className="mkt-source-tag">{formatSourceLabel(lead.source)}</span>
                         <small className="mkt-subtext">{formatDateTime(lead.consent_given_at)}</small>
                       </td>
                       <td>
@@ -654,22 +666,22 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
         <div className="mkt-panel">
           <div className="mkt-campaign-grid">
             <div className="mkt-campaign-builder">
-              <h3>Create WhatsApp Campaign</h3>
+              <h3>New WhatsApp Broadcast</h3>
               <p className="mkt-muted-note">
-                Only Meta-approved templates can be sent. Admitted students, opted-out (STOP) contacts, and contacts inside the cooldown window are automatically skipped.
+                Choose an approved template, preview eligible recipients, and send.
               </p>
 
               <div className="mkt-field">
-                <label>Campaign Title (internal label)</label>
+                <label>Campaign Name</label>
                 <input
                   value={campTitle}
                   onChange={(e) => setCampTitle(e.target.value)}
-                  placeholder="e.g. YKSAT 2026 Scholarship Reminder — JEE/NEET Leads"
+                  placeholder="e.g. YKSAT 2026 Scholarship Reminder"
                 />
               </div>
 
               <div className="mkt-field">
-                <label>Select WhatsApp Template</label>
+                <label>Message Template</label>
                 <select
                   value={selectedTemplateKey}
                   onChange={(e) => handleSelectTemplate(e.target.value)}
@@ -728,6 +740,7 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
                     <option value="brochure_download">Brochure Download</option>
                     <option value="website_enquiry">Website Enquiry</option>
                     <option value="acst_registration">ACST Registration</option>
+                    <option value="yksat_registration">YKSAT Registration</option>
                     <option value="whatsapp_inbound">WhatsApp Chat</option>
                     <option value="offline_form">Offline Form</option>
                     <option value="csv_import">CSV Import</option>
@@ -742,7 +755,7 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
                   />
                 </div>
                 <div className="mkt-field">
-                  <label>Cooldown Guard (days)</label>
+                  <label>Min. Gap Between Messages (days)</label>
                   <input
                     type="number"
                     min={0}
@@ -760,7 +773,7 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
                   disabled={campaignBusy}
                   onClick={() => runCampaign(true)}
                 >
-                  <Eye size={15} /> {campaignBusy ? "Checking..." : "1. Preview Audience & Cost (Dry Run)"}
+                  <Eye size={15} /> {campaignBusy ? "Checking..." : "1. Check Audience & Cost"}
                 </button>
                 <button
                   type="button"
@@ -768,7 +781,7 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
                   disabled={campaignBusy || !dryRunResult || dryRunResult.eligibleCount === 0}
                   onClick={() => runCampaign(false)}
                 >
-                  <Send size={15} /> 2. Send Campaign ({dryRunResult?.eligibleCount ?? 0})
+                  <Send size={15} /> 2. Send Now ({dryRunResult?.eligibleCount ?? 0})
                 </button>
               </div>
 

@@ -1,29 +1,31 @@
 .mkt-admin {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 14px;
+  padding-top: 16px;
 }
 
-.mkt-header {
+.mkt-topbar {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   flex-wrap: wrap;
 }
 
-.mkt-header h2 {
-  margin: 4px 0 6px;
-  font-size: 24px;
-  color: #071b49;
+.mkt-safety-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: #64748b;
+  font-size: 12.5px;
+  line-height: 1.4;
 }
 
-.mkt-header p {
-  margin: 0;
-  color: #475569;
-  font-size: 13.5px;
-  max-width: 760px;
-  line-height: 1.55;
+.mkt-safety-note svg {
+  color: #15803d;
+  flex-shrink: 0;
 }
 
 .mkt-refresh-btn,
@@ -83,29 +85,40 @@
 }
 
 .mkt-subtabs {
-  display: flex;
-  gap: 10px;
+  display: inline-flex;
+  gap: 6px;
   flex-wrap: wrap;
+  padding: 4px;
+  border-radius: 11px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
 }
 
 .mkt-subtabs button {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 16px;
-  border-radius: 10px;
-  border: 1px solid #dbe4f0;
-  background: #ffffff;
-  color: #334155;
-  font-size: 13.5px;
-  font-weight: 700;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.mkt-subtabs button:hover:not(.active) {
+  color: #0f172a;
+  background: rgba(255, 255, 255, 0.7);
 }
 
 .mkt-subtabs button.active {
-  background: #071b49;
-  border-color: #071b49;
-  color: #ffffff;
+  background: #ffffff;
+  color: #071b49;
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
 }
 
 .mkt-badge-red {
@@ -125,23 +138,22 @@
 .mkt-panel {
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 16px;
+  border-radius: 14px;
   padding: 20px;
-  box-shadow: 0 6px 20px rgba(7, 27, 73, 0.04);
 }
 
 .mkt-kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  gap: 12px;
   margin-bottom: 18px;
 }
 
 .mkt-kpi-card {
-  padding: 14px 16px;
-  border-radius: 12px;
+  padding: 13px 15px;
+  border-radius: 10px;
   border: 1px solid #e2e8f0;
-  background: #f8fafc;
+  background: #ffffff;
 }
 
 .mkt-kpi-card small {

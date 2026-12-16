@@ -13,6 +13,13 @@
 
 .dark-portal-layout * {
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dark-portal-layout *:focus,
+.dark-portal-layout *:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
 }
 
 .dark-portal-layout button,
@@ -677,9 +684,9 @@
 }
 
 .dark-review-form textarea:focus, .dark-form-grid input:focus, .dark-form-grid select:focus, .dark-form-grid textarea:focus {
-  outline: 0;
-  border-color: #6366f1;
-  box-shadow: 0 0 0 3px #6366f125;
+  outline: none;
+  border-color: #52525b;
+  box-shadow: none;
 }
 
 .form-submit-row {
