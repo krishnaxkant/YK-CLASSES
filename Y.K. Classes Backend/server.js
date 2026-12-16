@@ -15,6 +15,7 @@ import {
     cacheDel,
     checkRateLimit
 } from "./shared/redisClient.js";
+import { registerMarketingAndWhatsAppRoutes } from "./shared/marketingRoutes.js";
 import nodemailer from "nodemailer";
 
 dotenv.config();
@@ -1448,6 +1449,8 @@ const TWILIO_TEMPLATES = {
     staffClassReminder: process.env.TWILIO_STAFF_CLASS_REMINDER_SID || "HXf552dadeca5f36947f26c5eac3bec958",
     staffCredentials: process.env.TWILIO_STAFF_CREDENTIALS_SID || "HXce518d54f737a3e58d54155c22ffd746",
     facultyMeeting: process.env.TWILIO_FACULTY_MEETING_SID || "HXe537bed9b2aecb4f2fd6e0a90dfd9927",
+    brochureSent: process.env.TWILIO_BROCHURE_SENT_SID || "HXcea53ef25ff0c2121242ab0505b8c2d2",
+    marketingBatchInvite: process.env.TWILIO_MARKETING_BATCH_INVITE_SID || "HXceaecf7b1fb09d5b655e253c4173c9f7",
     acstRegistration: process.env.TWILIO_ACST_REGISTRATION_SID || "HX5f9b2ca863e76d4afe7074b8a2fbc8e9",
     acstAdmissionOffer: process.env.TWILIO_ACST_ADMISSION_OFFER_SID || "HXe1b207c0c74de0b197bcb489256802a8",
     acstResultPublished: "HX286fd699f569620677ac44238c93e140",
@@ -9825,6 +9828,16 @@ adminRouter.get("/attendance-sessions/:sessionId/audit", async (req, res) => {
         console.error("Admin attendance audit error:", error.message);
         return res.status(500).json({ success: false, message: "Could not load attendance audit history." });
     }
+});
+
+registerMarketingAndWhatsAppRoutes({
+    app,
+    adminRouter,
+    getSupabaseAdmin,
+    sendTwilioTextMessage,
+    formatIndiaIntlPhone,
+    checkRateLimit,
+    twilioTemplates: TWILIO_TEMPLATES
 });
 
 app.use("/api/admin", adminRouter);
