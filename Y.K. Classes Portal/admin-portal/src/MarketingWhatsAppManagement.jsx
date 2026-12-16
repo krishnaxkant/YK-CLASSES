@@ -58,6 +58,7 @@ function formatSourceLabel(source) {
     offline_form: "Offline Form",
     phone_call: "Phone Call",
     csv_import: "CSV Import",
+    admitted_student: "Admitted Student",
   };
   return labels[source] || source || "Lead";
 }
@@ -102,6 +103,7 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
   const [campExam, setCampExam] = useState("");
   const [campClass, setCampClass] = useState("");
   const [campSource, setCampSource] = useState("");
+  const [campAudience, setCampAudience] = useState("leads_only");
   const [cooldownDays, setCooldownDays] = useState(3);
   const [dryRunResult, setDryRunResult] = useState(null);
   const [campaignBusy, setCampaignBusy] = useState(false);
@@ -327,7 +329,7 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
     if (!dryRun) {
       const count = dryRunResult?.eligibleCount ?? 0;
       const cost = dryRunResult?.estimatedCostInr ?? 0;
-      if (!window.confirm(`Send WhatsApp campaign to ${count} eligible non-admitted lead(s)?\nEstimated Meta/Twilio cost: ~₹${cost}`)) {
+      if (!window.confirm(`Send WhatsApp update to ${count} eligible recipient(s)?\nEstimated Meta/Twilio cost: ~₹${cost}`)) {
         return;
       }
     }
@@ -337,9 +339,10 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
       const res = await api("/api/admin/marketing/campaigns/send", accessToken, {
         method: "POST",
         body: {
-          title: campTitle.trim() || activeTemplate?.name || "WhatsApp Campaign",
+          title: campTitle.trim() || activeTemplate?.name || "Custom WhatsApp Update",
           templateKey: selectedTemplateKey,
           templateParams,
+          audience: campAudience,
           filters: { exam: campExam, classLevel: campClass, source: campSource },
           cooldownDays: Number(cooldownDays) || 0,
           dryRun,
@@ -738,6 +741,18 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
                 </>
               )}
 
+              <div className="mkt-field">
+                <label>Who Should Receive This Update?</label>
+                <select
+                  value={campAudience}
+                  onChange={(e) => { setCampAudience(e.target.value); setDryRunResult(null); }}
+                >
+                  <option value="leads_only">Leads Only (Non-Admitted — Admission Marketing)</option>
+                  <option value="all_including_admitted">Leads + All Admitted Students (Result Updates / General Notice)</option>
+                  <option value="admitted_only">Admitted Students &amp; Parents Only (Internal Updates / Results)</option>
+                </select>
+              </div>
+
               <div className="mkt-form-grid">
                 <div className="mkt-field">
                   <label>Filter Exam</label>
@@ -831,7 +846,7 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
                 <li><strong>Website Enquiry</strong> — Confirmation + direct brochure link sent automatically</li>
                 <li><strong>Brochure Download</strong> — Instant thank-you message sent automatically</li>
                 <li><strong>ACST / YKSAT Registered</strong> — Confirmation sent automatically (+ offer to non-admitted)</li>
-                <li><strong>ACST / YKSAT Opened</strong> — Auto-sent to eligible leads when you open registrations</li>
+                <li><strong>ACST / YKSAT Opened</strong> — Auto-sent to all eligible leads + all admitted students when you open registrations</li>
               </ul>
 
               <h3 style={{ marginTop: "20px" }}>Recent Broadcasts</h3>

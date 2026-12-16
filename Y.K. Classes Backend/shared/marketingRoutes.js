@@ -664,36 +664,81 @@ export function registerMarketingAndWhatsAppRoutes({
             const exam = String(filters.exam || "").trim() || null;
             const classLevel = String(filters.classLevel || "").trim() || null;
             const source = String(filters.source || "").trim() || null;
+            const audience = ["leads_only", "all_including_admitted", "admitted_only"].includes(body.audience)
+                ? body.audience
+                : "leads_only";
             const cooldownDays = Math.max(0, Math.min(Number(body.cooldownDays ?? 3) || 0, 90));
             const limit = Math.max(1, Math.min(Number(body.limit ?? 200) || 200, 500));
 
             const supabase = getSupabaseAdmin();
 
-            // Fetch strictly eligible leads + live admitted phones double-check
-            const [leadsRes, admittedRes] = await Promise.all([
-                supabase.rpc("service_list_marketing_leads", {
-                    p_exam: exam,
-                    p_class: classLevel,
-                    p_source: source,
-                    p_only_eligible: true,
-                    p_cooldown_days: cooldownDays,
-                    p_limit: limit
-                }),
-                supabase.rpc("service_get_admitted_normalized_phones")
-            ]);
+            // Fetch opted-out phones so STOP users are NEVER messaged in any audience mode
+            const { data: optedOutRows } = await supabase
+                .from("marketing_leads")
+                .select("phone_normalized")
+                .eq("opted_out", true);
+            const optedOutSet = new Set((optedOutRows || []).map((r) => r.phone_normalized).filter(Boolean));
 
-            if (leadsRes.error) throw leadsRes.error;
-            if (admittedRes.error) throw admittedRes.error;
+            let eligible = [];
+            const seenPhones = new Set();
 
-            const admittedSet = new Set((admittedRes.data || []).map((r) => r.phone_normalized));
-            const eligible = (leadsRes.data || []).filter((l) => !admittedSet.has(l.phone_normalized) && !l.is_admitted && !l.opted_out && !l.manual_excluded);
+            if (audience === "leads_only" || audience === "all_including_admitted") {
+                const [leadsRes, admittedRes] = await Promise.all([
+                    supabase.rpc("service_list_marketing_leads", {
+                        p_exam: exam,
+                        p_class: classLevel,
+                        p_source: source,
+                        p_only_eligible: true,
+                        p_cooldown_days: cooldownDays,
+                        p_limit: limit
+                    }),
+                    supabase.rpc("service_get_admitted_normalized_phones")
+                ]);
 
+                if (leadsRes.error) throw leadsRes.error;
+                if (admittedRes.error) throw admittedRes.error;
+
+                const admittedSet = new Set((admittedRes.data || []).map((r) => r.phone_normalized));
+                for (const l of leadsRes.data || []) {
+                    if (admittedSet.has(l.phone_normalized) || l.is_admitted || l.opted_out || l.manual_excluded || optedOutSet.has(l.phone_normalized)) {
+                        continue;
+                    }
+                    if (!seenPhones.has(l.phone_normalized)) {
+                        seenPhones.add(l.phone_normalized);
+                        eligible.push(l);
+                    }
+                }
+            }
+
+            if (audience === "all_including_admitted" || audience === "admitted_only") {
+                const admittedRecipients = await getActiveAdmittedRecipients(supabase, optedOutSet);
+                for (const adm of admittedRecipients) {
+                    if (classLevel && adm.class_level && !adm.class_level.toLowerCase().includes(classLevel.toLowerCase())) {
+                        continue;
+                    }
+                    if (exam && adm.target_exam && !adm.target_exam.toLowerCase().includes(exam.toLowerCase())) {
+                        continue;
+                    }
+                    if (!seenPhones.has(adm.phone_normalized)) {
+                        seenPhones.add(adm.phone_normalized);
+                        eligible.push(adm);
+                    }
+                }
+            }
+
+            eligible = eligible.slice(0, limit);
             const estimatedCostInr = Number((eligible.length * templateMeta.estimatedCostInr).toFixed(2));
+            const audienceLabel = audience === "admitted_only"
+                ? "admitted student/guardian contact(s)"
+                : audience === "all_including_admitted"
+                    ? "recipient(s) (leads + admitted students)"
+                    : "eligible non-admitted lead(s)";
 
             if (dryRun) {
                 return res.json({
                     success: true,
                     dryRun: true,
+                    audience,
                     template: templateMeta,
                     eligibleCount: eligible.length,
                     estimatedCostInr,
@@ -705,14 +750,14 @@ export function registerMarketingAndWhatsAppRoutes({
                         targetExam: l.target_exam,
                         source: l.source
                     })),
-                    message: `Dry run ready: ${eligible.length} eligible non-admitted lead(s) (~₹${estimatedCostInr}). Already-admitted students and STOP users are automatically excluded.`
+                    message: `Audience ready: ${eligible.length} ${audienceLabel} (~₹${estimatedCostInr}). STOP contacts are automatically excluded.`
                 });
             }
 
             if (!eligible.length) {
                 return res.status(400).json({
                     success: false,
-                    message: "No eligible leads match these filters (all matching contacts are either admitted, opted out, or in cooldown)."
+                    message: "No eligible recipients match these filters right now."
                 });
             }
 
@@ -725,7 +770,7 @@ export function registerMarketingAndWhatsAppRoutes({
                     template_key: templateMeta.key,
                     template_sid: templateMeta.sid,
                     template_params: params,
-                    filters: { exam, classLevel, source, cooldownDays },
+                    filters: { audience, exam, classLevel, source, cooldownDays },
                     total_targeted: eligible.length,
                     created_by: req.adminUser?.id || null
                 })
@@ -997,11 +1042,80 @@ export function registerMarketingAndWhatsAppRoutes({
         }
     });
 
+    // Helper: fetch deduplicated phone list for all currently active admitted students & guardians
+    async function getActiveAdmittedRecipients(supabase, optedOutSet = new Set()) {
+        const recipients = [];
+        const seen = new Set();
+        try {
+            const { data: enrollments, error: enrollErr } = await supabase
+                .from("enrollments")
+                .select("student_id, course_id")
+                .eq("status", "active");
+            if (enrollErr || !enrollments?.length) return recipients;
+
+            const studentCourseMap = new Map();
+            for (const row of enrollments) {
+                if (row.student_id && !studentCourseMap.has(row.student_id)) {
+                    studentCourseMap.set(row.student_id, row.course_id);
+                }
+            }
+
+            const studentIds = [...studentCourseMap.keys()];
+            const courseIds = [...new Set([...studentCourseMap.values()].filter(Boolean))];
+
+            const [profilesRes, coursesRes, detailsRes] = await Promise.all([
+                supabase.from("profiles").select("id, full_name").in("id", studentIds),
+                courseIds.length
+                    ? supabase.from("courses").select("id, class_code, course_name").in("id", courseIds)
+                    : { data: [], error: null },
+                supabase.rpc("admin_get_student_private_details", { p_student_ids: studentIds })
+            ]);
+
+            if (detailsRes.error) return recipients;
+
+            const profileMap = new Map((profilesRes.data || []).map((p) => [p.id, p]));
+            const courseMap = new Map((coursesRes.data || []).map((c) => [c.id, c]));
+
+            for (const detail of detailsRes.data || []) {
+                const profile = profileMap.get(detail.student_id);
+                const course = courseMap.get(studentCourseMap.get(detail.student_id));
+                const fullName = profile?.full_name || "Student";
+                const classLabel = course?.class_code === "DR"
+                    ? "Dropper"
+                    : course?.class_code
+                        ? `Class ${course.class_code}`
+                        : null;
+                const examLabel = course?.course_name || null;
+
+                for (const rawPhone of [detail.student_phone, detail.guardian_phone]) {
+                    const phone10 = normalizeIndiaPhone10(rawPhone);
+                    if (!/^[6-9]\d{9}$/.test(phone10)) continue;
+                    if (optedOutSet.has(phone10) || seen.has(phone10)) continue;
+                    seen.add(phone10);
+                    recipients.push({
+                        lead_id: null,
+                        phone_normalized: phone10,
+                        phone_intl: `+91${phone10}`,
+                        full_name: fullName,
+                        class_level: classLabel,
+                        target_exam: examLabel,
+                        source: "admitted_student",
+                        is_admitted: true
+                    });
+                }
+            }
+        } catch (err) {
+            console.warn("getActiveAdmittedRecipients warning:", err.message);
+        }
+        return recipients;
+    }
+
     // =====================================================
     // 5. AUTOMATIC REGISTRATION-OPEN BROADCASTS (ACST & YKSAT)
     // Triggered automatically when Admin flips ACST or YKSAT
     // registrations from Closed -> Open.
-    // Strictly excludes admitted students & STOP contacts.
+    // Sent to ALL eligible leads + ALL active admitted students/guardians
+    // (so siblings & friends also stay informed). Respects STOP opt-outs.
     // =====================================================
     async function triggerAutoRegistrationOpenBroadcast(examType, adminUserId = null) {
         const isAcst = examType === "acst";
@@ -1017,7 +1131,7 @@ export function registerMarketingAndWhatsAppRoutes({
 
         try {
             const supabase = getSupabaseAdmin();
-            const [leadsRes, admittedRes] = await Promise.all([
+            const [leadsRes, optedOutRes] = await Promise.all([
                 supabase.rpc("service_list_marketing_leads", {
                     p_exam: null,
                     p_class: null,
@@ -1026,19 +1140,33 @@ export function registerMarketingAndWhatsAppRoutes({
                     p_cooldown_days: 0,
                     p_limit: 500
                 }),
-                supabase.rpc("service_get_admitted_normalized_phones")
+                supabase.from("marketing_leads").select("phone_normalized").eq("opted_out", true)
             ]);
 
             if (leadsRes.error) throw leadsRes.error;
-            if (admittedRes.error) throw admittedRes.error;
 
-            const admittedSet = new Set((admittedRes.data || []).map((r) => r.phone_normalized));
-            const eligible = (leadsRes.data || []).filter(
-                (l) => !admittedSet.has(l.phone_normalized) && !l.is_admitted && !l.opted_out && !l.manual_excluded
-            );
+            const optedOutSet = new Set((optedOutRes.data || []).map((r) => r.phone_normalized).filter(Boolean));
+            const admittedRecipients = await getActiveAdmittedRecipients(supabase, optedOutSet);
+
+            // Merge eligible leads + ALL active admitted students/guardians (deduplicated by 10-digit phone)
+            const seenPhones = new Set();
+            const eligible = [];
+            for (const l of leadsRes.data || []) {
+                if (l.opted_out || l.manual_excluded || optedOutSet.has(l.phone_normalized)) continue;
+                if (!seenPhones.has(l.phone_normalized)) {
+                    seenPhones.add(l.phone_normalized);
+                    eligible.push(l);
+                }
+            }
+            for (const adm of admittedRecipients) {
+                if (!seenPhones.has(adm.phone_normalized)) {
+                    seenPhones.add(adm.phone_normalized);
+                    eligible.push(adm);
+                }
+            }
 
             if (!eligible.length) {
-                console.log(`[Auto Broadcast] ${campaignTitle}: 0 eligible non-admitted leads — skipped.`);
+                console.log(`[Auto Broadcast] ${campaignTitle}: 0 eligible recipients — skipped.`);
                 return { sent: 0, failed: 0, skipped: 0 };
             }
 
