@@ -85,45 +85,22 @@ export function registerMarketingAndWhatsAppRoutes({
     checkRateLimit,
     twilioTemplates
 }) {
+    // Manual broadcast templates shown in Admin Portal -> Send Campaign.
+    // All event-triggered messages (Enquiry, Brochure, ACST/YKSAT Registration,
+    // ACST/YKSAT Registrations Opened) run automatically in the background.
     const MARKETING_TEMPLATE_CATALOG = [
         {
-            key: "yk_marketing_batch_invite",
-            name: "Batch / YKSAT Admission Invite",
+            key: "yk_custom_update",
+            name: "Custom Update / Announcement",
             category: "MARKETING",
-            sid: twilioTemplates.marketingBatchInvite,
-            bodyPreview: "Dear {{1}}, admissions are open at Y.K. Classes, Palwal for {{2}}! {{3}} Visit {{4}} or call +91 9518641228 for details. Reply STOP to opt out.",
+            sid: twilioTemplates.customUpdate,
+            bodyPreview: "Dear {{1}}, update from Y.K. Classes, Palwal: {{2}} — {{3}} Visit https://ykclasses.in or call +91 9518641228 for details. Reply STOP to opt out.",
             variables: [
                 { slot: "1", label: "Student Name (auto-filled per lead)", auto: true },
-                { slot: "2", label: "Batch / Program Highlight", defaultValue: "IIT-JEE, NEET & Foundation 2026-27 Batches" },
-                { slot: "3", label: "Offer / Callout Line", defaultValue: "Register for YKSAT 2026 to win up to 100% tuition scholarship." },
-                { slot: "4", label: "Website URL", defaultValue: "https://ykclasses.in" }
+                { slot: "2", label: "Update Headline", defaultValue: "New IIT-JEE & NEET Batch Update" },
+                { slot: "3", label: "Your Custom Message", multiline: true, defaultValue: "Free demo classes start this Monday at 4 PM at Palwal Center. Limited seats available." }
             ],
             estimatedCostInr: 1.0
-        },
-        {
-            key: "yk_acst_admission_offer",
-            name: "ACST Scholarship Follow-up",
-            category: "MARKETING",
-            sid: twilioTemplates.acstAdmissionOffer,
-            bodyPreview: "Dear {{1}}, thank you for registering for Y.K. Classes ACST (App No: {{2}})! Unlock up to 100% tuition scholarship on IIT-JEE, NEET and Foundation batches in Palwal. Visit our center or call +91 9518641228 for free academic counseling. Reply STOP to opt out.",
-            variables: [
-                { slot: "1", label: "Student Name (auto-filled per lead)", auto: true },
-                { slot: "2", label: "Reference / App No", defaultValue: "Y.K. Classes Scholarship" }
-            ],
-            estimatedCostInr: 1.0
-        },
-        {
-            key: "yk_brochure_sent",
-            name: "Brochure & Program Details",
-            category: "UTILITY",
-            sid: twilioTemplates.brochureSent,
-            bodyPreview: "Dear {{1}}, thank you for your enquiry at Y.K. Classes for {{2}}. You can view the official brochure and course details here: {{3}}. For counseling in Palwal, call +91 9518641228.",
-            variables: [
-                { slot: "1", label: "Student Name (auto-filled per lead)", auto: true },
-                { slot: "2", label: "Course / Program", defaultValue: "IIT-JEE / NEET / Foundation" },
-                { slot: "3", label: "Brochure URL", defaultValue: process.env.BROCHURE_PUBLIC_URL || "https://ykclasses.in/brochure" }
-            ],
-            estimatedCostInr: 0.35
         }
     ];
 
@@ -226,29 +203,41 @@ export function registerMarketingAndWhatsAppRoutes({
 
             if (upsertError) throw upsertError;
 
-            const brochureUrl = (process.env.BROCHURE_PUBLIC_URL || "https://ykclasses.in/brochure").trim();
+            const brochureBaseUrl = (process.env.BROCHURE_PUBLIC_URL || "https://ykclasses.in/brochure").trim();
+            const unlockedBrochureUrl = brochureBaseUrl.includes("?")
+                ? `${brochureBaseUrl}&unlocked=1`
+                : `${brochureBaseUrl}?unlocked=1`;
 
-            // Send instant WhatsApp confirmation/brochure link (non-blocking if template is still pending)
+            // Send automatic WhatsApp message based on source (non-blocking)
             if (body.sendWhatsApp !== false) {
-                const programLabel = [classLevel, targetExam].filter(Boolean).join(" · ") || "IIT-JEE / NEET / Foundation";
-                void sendTwilioTextMessage(phoneIntl, "", "whatsapp", {
-                    contentSid: twilioTemplates.brochureSent,
-                    contentVariables: {
-                        "1": fullName,
-                        "2": programLabel,
-                        "3": brochureUrl
-                    }
-                }).catch((waErr) => {
-                    console.warn(`Lead capture WhatsApp notice (${phoneIntl}):`, waErr.message);
-                });
+                if (source === "brochure_download") {
+                    void sendTwilioTextMessage(phoneIntl, "", "whatsapp", {
+                        contentSid: twilioTemplates.brochureDownloaded,
+                        contentVariables: {
+                            "1": fullName
+                        }
+                    }).catch((waErr) => {
+                        console.warn(`Brochure download WhatsApp notice (${phoneIntl}):`, waErr.message);
+                    });
+                } else {
+                    void sendTwilioTextMessage(phoneIntl, "", "whatsapp", {
+                        contentSid: twilioTemplates.enquirySubmitted,
+                        contentVariables: {
+                            "1": fullName,
+                            "2": unlockedBrochureUrl
+                        }
+                    }).catch((waErr) => {
+                        console.warn(`Enquiry confirmation WhatsApp notice (${phoneIntl}):`, waErr.message);
+                    });
+                }
             }
 
             return res.status(200).json({
                 success: true,
                 leadId: lead?.id || null,
-                brochureUrl,
+                brochureUrl: unlockedBrochureUrl,
                 message: source === "brochure_download"
-                    ? "Thank you! Your brochure is ready to download and details have been sent to your WhatsApp."
+                    ? "Thank you! Your brochure is downloading and confirmation has been sent on WhatsApp."
                     : "Thank you! Your enquiry has been recorded."
             });
         } catch (error) {
@@ -664,8 +653,8 @@ export function registerMarketingAndWhatsAppRoutes({
         try {
             const body = req.body || {};
             const dryRun = body.dryRun !== false;
-            const title = String(body.title || "WhatsApp Marketing Campaign").trim().slice(0, 140);
-            const templateKey = String(body.templateKey || "yk_marketing_batch_invite").trim();
+            const title = String(body.title || "Custom WhatsApp Update").trim().slice(0, 140);
+            const templateKey = String(body.templateKey || "yk_custom_update").trim();
             const templateMeta = MARKETING_TEMPLATE_CATALOG.find((t) => t.key === templateKey);
             if (!templateMeta) {
                 return res.status(400).json({ success: false, message: "Invalid marketing template selected." });
@@ -1007,4 +996,136 @@ export function registerMarketingAndWhatsAppRoutes({
             return res.status(500).json({ success: false, message: error.message || "Could not send WhatsApp reply." });
         }
     });
+
+    // =====================================================
+    // 5. AUTOMATIC REGISTRATION-OPEN BROADCASTS (ACST & YKSAT)
+    // Triggered automatically when Admin flips ACST or YKSAT
+    // registrations from Closed -> Open.
+    // Strictly excludes admitted students & STOP contacts.
+    // =====================================================
+    async function triggerAutoRegistrationOpenBroadcast(examType, adminUserId = null) {
+        const isAcst = examType === "acst";
+        const campaignTitle = isAcst
+            ? "[Auto] ACST Registrations Opened"
+            : "[Auto] YKSAT Registrations Opened";
+        const templateKey = isAcst
+            ? "yk_acst_registrations_open"
+            : "yk_marketing_batch_invite";
+        const templateSid = isAcst
+            ? twilioTemplates.acstRegistrationsOpen
+            : twilioTemplates.marketingBatchInvite;
+
+        try {
+            const supabase = getSupabaseAdmin();
+            const [leadsRes, admittedRes] = await Promise.all([
+                supabase.rpc("service_list_marketing_leads", {
+                    p_exam: null,
+                    p_class: null,
+                    p_source: null,
+                    p_only_eligible: true,
+                    p_cooldown_days: 0,
+                    p_limit: 500
+                }),
+                supabase.rpc("service_get_admitted_normalized_phones")
+            ]);
+
+            if (leadsRes.error) throw leadsRes.error;
+            if (admittedRes.error) throw admittedRes.error;
+
+            const admittedSet = new Set((admittedRes.data || []).map((r) => r.phone_normalized));
+            const eligible = (leadsRes.data || []).filter(
+                (l) => !admittedSet.has(l.phone_normalized) && !l.is_admitted && !l.opted_out && !l.manual_excluded
+            );
+
+            if (!eligible.length) {
+                console.log(`[Auto Broadcast] ${campaignTitle}: 0 eligible non-admitted leads — skipped.`);
+                return { sent: 0, failed: 0, skipped: 0 };
+            }
+
+            const { data: campaign, error: campError } = await supabase
+                .from("marketing_campaigns")
+                .insert({
+                    title: campaignTitle,
+                    template_key: templateKey,
+                    template_sid: templateSid,
+                    template_params: { trigger: `${examType}_opened` },
+                    filters: { autoTrigger: true, examType },
+                    total_targeted: eligible.length,
+                    created_by: adminUserId || null
+                })
+                .select("*")
+                .single();
+
+            if (campError) throw campError;
+
+            let sentCount = 0;
+            let failedCount = 0;
+            let skippedCount = 0;
+            const nowIso = new Date().toISOString();
+
+            for (const lead of eligible) {
+                const vars = isAcst
+                    ? { "1": lead.full_name || "Student" }
+                    : {
+                        "1": lead.full_name || "Student",
+                        "2": "IIT-JEE, NEET & Foundation 2026-27 Batches",
+                        "3": "Register for YKSAT 2026 to win up to 100% tuition scholarship.",
+                        "4": "https://ykclasses.in/yksat"
+                    };
+
+                try {
+                    const waRes = await sendTwilioTextMessage(lead.phone_intl, "", "whatsapp", {
+                        contentSid: templateSid,
+                        contentVariables: vars
+                    });
+
+                    if (waRes?.sent) {
+                        sentCount++;
+                        await supabase.from("marketing_campaign_logs").insert({
+                            campaign_id: campaign.id,
+                            lead_id: lead.lead_id || null,
+                            phone_normalized: lead.phone_normalized,
+                            phone_intl: lead.phone_intl,
+                            recipient_name: lead.full_name,
+                            status: "sent",
+                            twilio_sid: waRes.sid || null
+                        });
+                    } else {
+                        skippedCount++;
+                    }
+                } catch (sendErr) {
+                    failedCount++;
+                    await supabase.from("marketing_campaign_logs").insert({
+                        campaign_id: campaign.id,
+                        lead_id: lead.lead_id || null,
+                        phone_normalized: lead.phone_normalized,
+                        phone_intl: lead.phone_intl,
+                        recipient_name: lead.full_name,
+                        status: "failed",
+                        error_message: String(sendErr.message || "Send failed").slice(0, 500)
+                    });
+                }
+            }
+
+            await supabase
+                .from("marketing_campaigns")
+                .update({
+                    sent_count: sentCount,
+                    failed_count: failedCount,
+                    skipped_count: skippedCount,
+                    completed_at: nowIso
+                })
+                .eq("id", campaign.id);
+
+            console.log(`[Auto Broadcast] ${campaignTitle}: sent=${sentCount}, failed=${failedCount}, skipped=${skippedCount}`);
+            return { sent: sentCount, failed: failedCount, skipped: skippedCount };
+        } catch (err) {
+            console.error(`[Auto Broadcast] ${campaignTitle} error:`, err.message);
+            return { sent: 0, failed: 0, skipped: 0, error: err.message };
+        }
+    }
+
+    return {
+        triggerAutoRegistrationOpenBroadcast
+    };
 }

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   BookOpen,
@@ -27,11 +27,24 @@ const CLASS_OPTIONS = [
 const EXAM_OPTIONS = [
   { value: "JEE", label: "IIT-JEE (Engineering)" },
   { value: "NEET", label: "NEET (Medical)" },
-  { value: "Foundation", label: "Class 8th–10th Foundation" },
-  { value: "YKSAT", label: "YKSAT / Scholarship Test" },
 ];
 
+const BROCHURE_UNLOCK_KEY = "yk_brochure_unlocked";
+
+function readSavedBrochureUnlock() {
+  try {
+    const raw = localStorage.getItem(BROCHURE_UNLOCK_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.fullName) return parsed;
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
 export default function Brochure() {
+  const [searchParams] = useSearchParams();
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [classLevel, setClassLevel] = useState("");
@@ -64,6 +77,31 @@ export default function Brochure() {
     }
   };
 
+  // Auto-unlock if the user already submitted an enquiry or opened the direct link from WhatsApp
+  useEffect(() => {
+    const unlockedViaLink = searchParams.get("unlocked") === "1";
+    const nameFromLink = (searchParams.get("name") || "").trim();
+    const saved = readSavedBrochureUnlock();
+
+    if (unlockedViaLink) {
+      const resolvedName = nameFromLink || saved?.fullName || "Student";
+      setFullName(resolvedName);
+      setUnlocked(true);
+      try {
+        localStorage.setItem(
+          BROCHURE_UNLOCK_KEY,
+          JSON.stringify({ fullName: resolvedName, source: "enquiry_link", unlockedAt: Date.now() })
+        );
+      } catch {
+        // ignore storage errors
+      }
+      void triggerPdfDownload();
+    } else if (saved) {
+      setFullName(saved.fullName);
+      setUnlocked(true);
+    }
+  }, [searchParams]);
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError("");
@@ -86,6 +124,8 @@ export default function Brochure() {
     }
 
     setSubmitting(true);
+    // Start local PDF download immediately on click while saving lead & sending WhatsApp
+    const downloadPromise = triggerPdfDownload();
     try {
       const response = await fetch(`${BACKEND}/api/public/leads/capture`, {
         method: "POST",
@@ -106,8 +146,17 @@ export default function Brochure() {
         throw new Error(result.message || "Could not unlock brochure right now. Please try again.");
       }
 
+      try {
+        localStorage.setItem(
+          BROCHURE_UNLOCK_KEY,
+          JSON.stringify({ fullName: fullName.trim(), phone: phone10, source: "brochure_download", unlockedAt: Date.now() })
+        );
+      } catch {
+        // ignore storage errors
+      }
+
+      await downloadPromise;
       setUnlocked(true);
-      await triggerPdfDownload();
     } catch (submitErr) {
       setError(submitErr.message || "Something went wrong. Please try again.");
     } finally {
@@ -183,7 +232,7 @@ export default function Brochure() {
                     className="button button-red brochure-submit-btn"
                     onClick={triggerPdfDownload}
                   >
-                    <Download size={18} /> Download Brochure PDF Again
+                    <Download size={18} /> Download Brochure PDF
                   </button>
                 ) : (
                   <div className="brochure-pdf-soon">
@@ -202,7 +251,6 @@ export default function Brochure() {
             ) : (
               <form className="brochure-form-card" onSubmit={handleSubmit}>
                 <h3>Unlock &amp; Download Brochure</h3>
-                <p>Enter your details and tick consent below to download.</p>
 
                 <div className="form-fields">
                   <label>
@@ -269,7 +317,7 @@ export default function Brochure() {
                       required
                     />
                     <span>
-                      I agree to receive the Y.K. Classes brochure, course details, scholarship dates, and admission updates on WhatsApp. (Reply STOP anytime to opt out.)
+                      I agree to receive the Y.K. Classes brochure, course details, scholarship dates, and admission updates on WhatsApp.
                     </span>
                   </label>
                 </div>

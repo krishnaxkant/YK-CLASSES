@@ -689,6 +689,21 @@ export default function Home() {
         }),
       }).catch(() => {});
 
+      // Remember consented user so /brochure unlocks directly without re-asking for phone number
+      try {
+        localStorage.setItem(
+          "yk_brochure_unlocked",
+          JSON.stringify({
+            fullName: payload.name,
+            phone: payload.phone,
+            source: "website_enquiry",
+            unlockedAt: Date.now(),
+          })
+        );
+      } catch {
+        // ignore storage errors
+      }
+
       setSubmitSuccess("Thank you! Your enquiry has been sent successfully. Our team will contact you soon.");
       form.reset();
       setSelectedCourse("");

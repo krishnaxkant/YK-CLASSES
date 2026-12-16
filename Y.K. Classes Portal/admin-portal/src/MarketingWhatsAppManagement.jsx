@@ -97,7 +97,7 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
   const [templates, setTemplates] = useState([]);
   const [campaigns, setCampaigns] = useState([]);
   const [campTitle, setCampTitle] = useState("");
-  const [selectedTemplateKey, setSelectedTemplateKey] = useState("yk_marketing_batch_invite");
+  const [selectedTemplateKey, setSelectedTemplateKey] = useState("yk_custom_update");
   const [templateParams, setTemplateParams] = useState({});
   const [campExam, setCampExam] = useState("");
   const [campClass, setCampClass] = useState("");
@@ -144,6 +144,9 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
       setCampaigns(campRes.campaigns || []);
       if (tplList.length) {
         const chosen = tplList.find((t) => t.key === selectedTemplateKey) || tplList[0];
+        if (chosen.key !== selectedTemplateKey) {
+          setSelectedTemplateKey(chosen.key);
+        }
         const defaults = {};
         for (const v of chosen.variables || []) {
           if (!v.auto) defaults[v.slot] = v.defaultValue || "";
@@ -666,33 +669,35 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
         <div className="mkt-panel">
           <div className="mkt-campaign-grid">
             <div className="mkt-campaign-builder">
-              <h3>New WhatsApp Broadcast</h3>
+              <h3>Send Custom Update</h3>
               <p className="mkt-muted-note">
-                Choose an approved template, preview eligible recipients, and send.
+                Type any custom announcement below, filter your target leads, check how many leads will receive it, and send on WhatsApp.
               </p>
 
               <div className="mkt-field">
-                <label>Campaign Name</label>
+                <label>Campaign Name (optional)</label>
                 <input
                   value={campTitle}
                   onChange={(e) => setCampTitle(e.target.value)}
-                  placeholder="e.g. YKSAT 2026 Scholarship Reminder"
+                  placeholder="e.g. New IIT-JEE Demo Classes Update"
                 />
               </div>
 
-              <div className="mkt-field">
-                <label>Message Template</label>
-                <select
-                  value={selectedTemplateKey}
-                  onChange={(e) => handleSelectTemplate(e.target.value)}
-                >
-                  {templates.map((tpl) => (
-                    <option key={tpl.key} value={tpl.key}>
-                      {tpl.name} ({tpl.category} · ~₹{tpl.estimatedCostInr}/msg)
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {templates.length > 1 && (
+                <div className="mkt-field">
+                  <label>Message Template</label>
+                  <select
+                    value={selectedTemplateKey}
+                    onChange={(e) => handleSelectTemplate(e.target.value)}
+                  >
+                    {templates.map((tpl) => (
+                      <option key={tpl.key} value={tpl.key}>
+                        {tpl.name} (~₹{tpl.estimatedCostInr}/msg)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {activeTemplate && (
                 <>
@@ -701,15 +706,27 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
                       .filter((v) => !v.auto)
                       .map((v) => (
                         <div className="mkt-field" key={v.slot}>
-                          <label>{`Variable {{${v.slot}}} — ${v.label}`}</label>
-                          <input
-                            value={templateParams[v.slot] ?? ""}
-                            onChange={(e) => {
-                              setDryRunResult(null);
-                              setTemplateParams((prev) => ({ ...prev, [v.slot]: e.target.value }));
-                            }}
-                            placeholder={v.defaultValue}
-                          />
+                          <label>{v.label}</label>
+                          {v.multiline ? (
+                            <textarea
+                              rows={3}
+                              value={templateParams[v.slot] ?? ""}
+                              onChange={(e) => {
+                                setDryRunResult(null);
+                                setTemplateParams((prev) => ({ ...prev, [v.slot]: e.target.value }));
+                              }}
+                              placeholder={v.defaultValue}
+                            />
+                          ) : (
+                            <input
+                              value={templateParams[v.slot] ?? ""}
+                              onChange={(e) => {
+                                setDryRunResult(null);
+                                setTemplateParams((prev) => ({ ...prev, [v.slot]: e.target.value }));
+                              }}
+                              placeholder={v.defaultValue}
+                            />
+                          )}
                         </div>
                       ))}
                   </div>
@@ -788,12 +805,16 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
               {dryRunResult && (
                 <div className="mkt-dryrun-box">
                   <strong>
-                    Dry Run Ready: {dryRunResult.eligibleCount} eligible non-admitted lead(s) · Estimated Cost: ~₹{dryRunResult.estimatedCostInr}
+                    Audience Check: {dryRunResult.eligibleCount} eligible lead(s) · Est. Cost: ~₹{dryRunResult.estimatedCostInr}
                   </strong>
-                  {dryRunResult.preview?.length > 0 && (
+                  {dryRunResult.eligibleCount === 0 ? (
+                    <p className="mkt-dryrun-empty">
+                      No non-admitted leads matched these filters right now (admitted students and STOP contacts are automatically excluded).
+                    </p>
+                  ) : dryRunResult.preview?.length > 0 && (
                     <ul>
                       {dryRunResult.preview.slice(0, 8).map((p) => (
-                        <li key={p.phone}>{p.fullName} ({p.phone}) — {p.targetExam || p.source}</li>
+                        <li key={p.phone}>{p.fullName} ({p.phone}) — {p.targetExam || formatSourceLabel(p.source)}</li>
                       ))}
                       {dryRunResult.eligibleCount > 8 && (
                         <li>…and {dryRunResult.eligibleCount - 8} more eligible lead(s)</li>
@@ -805,7 +826,15 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
             </div>
 
             <div className="mkt-campaign-history">
-              <h3>Recent Campaigns</h3>
+              <h3>Automatic WhatsApp Triggers</h3>
+              <ul className="mkt-auto-list">
+                <li><strong>Website Enquiry</strong> — Confirmation + direct brochure link sent automatically</li>
+                <li><strong>Brochure Download</strong> — Instant thank-you message sent automatically</li>
+                <li><strong>ACST / YKSAT Registered</strong> — Confirmation sent automatically (+ offer to non-admitted)</li>
+                <li><strong>ACST / YKSAT Opened</strong> — Auto-sent to eligible leads when you open registrations</li>
+              </ul>
+
+              <h3 style={{ marginTop: "20px" }}>Recent Broadcasts</h3>
               {!campaigns.length ? (
                 <div className="mkt-empty">No campaigns sent yet.</div>
               ) : (

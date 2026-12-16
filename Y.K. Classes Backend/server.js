@@ -1454,6 +1454,10 @@ const TWILIO_TEMPLATES = {
     staffCredentials: process.env.TWILIO_STAFF_CREDENTIALS_SID || "HXce518d54f737a3e58d54155c22ffd746",
     facultyMeeting: process.env.TWILIO_FACULTY_MEETING_SID || "HXe537bed9b2aecb4f2fd6e0a90dfd9927",
     brochureSent: process.env.TWILIO_BROCHURE_SENT_SID || "HXcea53ef25ff0c2121242ab0505b8c2d2",
+    brochureDownloaded: process.env.TWILIO_BROCHURE_DOWNLOADED_SID || "HXd8a77c018f8e2262d6aa386d319ba7e1",
+    enquirySubmitted: process.env.TWILIO_ENQUIRY_SUBMITTED_SID || "HX491723f5aea6173497a018edd7c7ab91",
+    acstRegistrationsOpen: process.env.TWILIO_ACST_REGISTRATIONS_OPEN_SID || "HX569255c43b04ad7eb7748e62f6edb932",
+    customUpdate: process.env.TWILIO_CUSTOM_UPDATE_SID || "HX9e8dda73df6c4eae5c47de7fe132f59a",
     marketingBatchInvite: process.env.TWILIO_MARKETING_BATCH_INVITE_SID || "HXceaecf7b1fb09d5b655e253c4173c9f7",
     acstRegistration: process.env.TWILIO_ACST_REGISTRATION_SID || "HX5f9b2ca863e76d4afe7074b8a2fbc8e9",
     yksatRegistration: process.env.TWILIO_YKSAT_REGISTRATION_SID || "HXc4e44084feaa6c58baec56380fdeb818",
@@ -6315,6 +6319,13 @@ adminRouter.put("/admission-control", async (req, res) => {
         }
 
         const supabase = getSupabaseAdmin();
+        const { data: prevSettings } = await supabase
+            .from("admission_settings")
+            .select("admissions_open")
+            .eq("id", 1)
+            .maybeSingle();
+        const wasOpen = prevSettings?.admissions_open === true;
+
         const { data, error } = await supabase
             .from("admission_settings")
             .update({
@@ -6336,7 +6347,12 @@ adminRouter.put("/admission-control", async (req, res) => {
             return res.status(500).json({ success: false, message: "Could not save admission settings." });
         }
 
-        return res.status(200).json({ success: true, settings: data });
+        const autoBroadcastTriggered = !wasOpen && admissionsOpen === true;
+        if (autoBroadcastTriggered) {
+            void marketingAutomation?.triggerAutoRegistrationOpenBroadcast("acst", req.adminUser?.id);
+        }
+
+        return res.status(200).json({ success: true, settings: data, autoBroadcastTriggered });
     } catch (error) {
         console.error("Admin admission settings update error:", error.message);
         return res.status(500).json({ success: false, message: "Internal server error." });
@@ -9546,6 +9562,7 @@ adminRouter.get("/yksat/settings", (req, res) => {
 });
 
 adminRouter.put("/yksat/settings", (req, res) => {
+    const wasOpen = yksatSettings.admissionsOpen === true;
     const { admissionsOpen, closedMessage, acstRegistrationFeePaise } = req.body || {};
     if (typeof admissionsOpen === "boolean") yksatSettings.admissionsOpen = admissionsOpen;
     if (typeof closedMessage === "string") yksatSettings.closedMessage = closedMessage;
@@ -9553,14 +9570,22 @@ adminRouter.put("/yksat/settings", (req, res) => {
 
     saveYksatSettingsToFile();
 
+    const autoBroadcastTriggered = !wasOpen && yksatSettings.admissionsOpen === true;
+    if (autoBroadcastTriggered) {
+        void marketingAutomation?.triggerAutoRegistrationOpenBroadcast("yksat", req.adminUser?.id);
+    }
+
     return res.json({
         success: true,
+        autoBroadcastTriggered,
         settings: {
             admissions_open: yksatSettings.admissionsOpen,
             closed_message: yksatSettings.closedMessage,
             acst_registration_fee_paise: yksatSettings.acstRegistrationFeePaise
         },
-        message: "YKSAT settings updated successfully."
+        message: autoBroadcastTriggered
+            ? "YKSAT registrations opened! Eligible non-admitted leads are being notified automatically on WhatsApp."
+            : "YKSAT settings updated successfully."
     });
 });
 
@@ -9954,7 +9979,7 @@ adminRouter.get("/attendance-sessions/:sessionId/audit", async (req, res) => {
     }
 });
 
-registerMarketingAndWhatsAppRoutes({
+const marketingAutomation = registerMarketingAndWhatsAppRoutes({
     app,
     adminRouter,
     getSupabaseAdmin,

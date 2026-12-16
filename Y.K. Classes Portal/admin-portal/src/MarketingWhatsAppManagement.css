@@ -254,13 +254,20 @@
 .mkt-drawer-form select,
 .mkt-drawer-form textarea,
 .mkt-field input,
-.mkt-field select {
+.mkt-field select,
+.mkt-field textarea {
   width: 100%;
   padding: 9px 12px;
   border-radius: 8px;
   border: 1px solid #cbd5e1;
   background: #ffffff;
   font-size: 13.5px;
+  font-family: inherit;
+}
+
+.mkt-field textarea {
+  resize: vertical;
+  min-height: 76px;
 }
 
 .mkt-consent-box {
@@ -427,6 +434,30 @@
 .mkt-dryrun-box ul {
   margin: 8px 0 0;
   padding-left: 18px;
+}
+
+.mkt-dryrun-empty {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: #475569;
+}
+
+.mkt-auto-list {
+  margin: 10px 0 0;
+  padding: 12px 14px 12px 28px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #475569;
+  line-height: 1.45;
+}
+
+.mkt-auto-list strong {
+  color: #071b49;
 }
 
 .mkt-history-list {
