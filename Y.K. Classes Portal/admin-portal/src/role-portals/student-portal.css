@@ -1515,6 +1515,35 @@
   color: #71717a !important;
 }
 
+.acst-modal-consent-label {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: flex-start !important;
+  gap: 10px !important;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(99, 102, 241, 0.08);
+  border: 1px solid rgba(99, 102, 241, 0.3);
+  cursor: pointer;
+  margin-top: 12px;
+}
+
+.acst-modal-consent-label input[type="checkbox"] {
+  width: 17px !important;
+  height: 17px !important;
+  min-width: 17px;
+  margin: 2px 0 0 !important;
+  accent-color: #6366f1;
+  cursor: pointer;
+}
+
+.acst-modal-consent-label span {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: #e4e4e7;
+}
+
 .modal-actions-bar {
   display: flex;
   align-items: center;

@@ -90,6 +90,7 @@ export default function StudentPortalApp() {
   const [showAcstModal, setShowAcstModal] = useState(false);
   const [acstCourseId, setAcstCourseId] = useState("");
   const [acstBatchType, setAcstBatchType] = useState("regular");
+  const [acstConsent, setAcstConsent] = useState(false);
   const [acstApplying, setAcstApplying] = useState(false);
 
   const [loading, setLoading] = useState(true);
@@ -380,7 +381,7 @@ export default function StudentPortalApp() {
   };
 
   const handleAcstRegister = async () => {
-    if (!session?.access_token || !acstCourseId) return;
+    if (!session?.access_token || !acstCourseId || !acstConsent) return;
     setAcstApplying(true);
     setError("");
     setNotice("");
@@ -390,6 +391,7 @@ export default function StudentPortalApp() {
         body: JSON.stringify({
           courseId: acstCourseId,
           batchType: acstBatchType,
+          consentAccepted: acstConsent,
         }),
       });
 
@@ -421,6 +423,7 @@ export default function StudentPortalApp() {
             });
             setNotice(result.message || "ACST registration completed successfully!");
             setShowAcstModal(false);
+            setAcstConsent(false);
             await loadAcstStatus(session.access_token);
             await loadDashboard(session);
           } catch (e) {
@@ -1984,13 +1987,28 @@ export default function StudentPortalApp() {
                   Secures your examination slot and scholarship evaluation.
                 </small>
               </div>
+
+              <label className="acst-modal-consent-label">
+                <input
+                  type="checkbox"
+                  checked={acstConsent}
+                  onChange={(e) => setAcstConsent(e.target.checked)}
+                  disabled={acstApplying}
+                />
+                <span>
+                  I agree to receive my ACST registration confirmation, exam date, admit card, and sitting plan updates from Y.K. Classes on WhatsApp &amp; Email.
+                </span>
+              </label>
             </div>
 
             <div className="modal-actions-bar">
               <button
                 type="button"
                 className="cancel-btn"
-                onClick={() => setShowAcstModal(false)}
+                onClick={() => {
+                  setShowAcstModal(false);
+                  setAcstConsent(false);
+                }}
                 disabled={acstApplying}
               >
                 Cancel
@@ -1999,7 +2017,7 @@ export default function StudentPortalApp() {
                 type="button"
                 className="action-button-primary"
                 onClick={handleAcstRegister}
-                disabled={acstApplying || !acstCourseId}
+                disabled={acstApplying || !acstCourseId || !acstConsent}
               >
                 {acstApplying ? <RefreshCw className="spin" size={16} /> : <CreditCard size={16} />}
                 Pay {rupees(acstStatus.registrationFeePaise)} & Register

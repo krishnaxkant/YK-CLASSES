@@ -108,6 +108,7 @@ export default function CourseDetails() {
   const [acstRegistrationFeePaise, setAcstRegistrationFeePaise] = useState(null);
   const [closedMessage, setClosedMessage] = useState("Sorry, registrations for Admission are closed now.");
   const [selectedBatchId, setSelectedBatchId] = useState("");
+  const [acstConsent, setAcstConsent] = useState(false);
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [paymentMessage, setPaymentMessage] = useState("");
   const [paymentMessageType, setPaymentMessageType] = useState("");
@@ -365,6 +366,12 @@ export default function CourseDetails() {
       return;
     }
 
+    if (!acstConsent) {
+      setPaymentMessage("Please tick the WhatsApp & updates consent checkbox before proceeding to payment.");
+      setPaymentMessageType("error");
+      return;
+    }
+
     const formData = new FormData(event.currentTarget);
     const applicantDetails = {
       batchId: selectedBatchId,
@@ -377,6 +384,7 @@ export default function CourseDetails() {
       guardianEmail: String(formData.get("guardianEmail") || "").trim().toLowerCase(),
       schoolName: String(formData.get("schoolName") || "").trim(),
       couponCode: couponApplied && couponPricing ? couponPricing.couponCode : null,
+      consentAccepted: acstConsent,
     };
 
     setPaymentLoading(true);
@@ -1282,10 +1290,23 @@ export default function CourseDetails() {
                     <p className="acst-form-status"><Clock3 size={15} /> Select a batch marked “Registration open”.</p>
                   )}
 
+                  <label className="consent-checkbox-label">
+                    <input
+                      type="checkbox"
+                      checked={acstConsent}
+                      onChange={(event) => setAcstConsent(event.target.checked)}
+                      required
+                    />
+                    <span>
+                      I agree to receive my ACST registration confirmation, exam schedule, sitting plan, scholarship updates, and admission details from Y.K. Classes on WhatsApp, SMS &amp; Email.
+                    </span>
+                  </label>
+
                   <button
                     className="button button-red acst-submit-button"
                     type="submit"
                     disabled={
+                      !acstConsent ||
                       acstRegistrationFeePaise === null ||
                       paymentLoading ||
                       Boolean(registrationResult) ||
@@ -1312,6 +1333,12 @@ export default function CourseDetails() {
                             : "Select an open batch to continue"}
                     <ArrowRight size={17} />
                   </button>
+
+                  {!acstConsent && selectedBatch?.registrationStatus === "open" && !registrationResult && (
+                    <p className="consent-hint-note">
+                      Tick the consent box above to enable payment &amp; registration.
+                    </p>
+                  )}
 
                   {paymentMessage && !registrationResult && (
                     <p

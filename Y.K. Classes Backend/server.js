@@ -408,6 +408,10 @@ app.post("/api/acst/validate-coupon", async (req, res) => {
 // The browser cannot choose or override the amount.
 app.post("/api/acst/create-order", async (req, res) => {
     try {
+        if (req.body?.consentAccepted !== true) {
+            throw new HttpError(400, "Please tick the WhatsApp & updates consent checkbox before proceeding to payment.");
+        }
+
         const applicant = validateAcstApplicant(req.body);
         const pricing = await calculateAcstPricing(req.body?.couponCode);
 
@@ -1452,6 +1456,7 @@ const TWILIO_TEMPLATES = {
     brochureSent: process.env.TWILIO_BROCHURE_SENT_SID || "HXcea53ef25ff0c2121242ab0505b8c2d2",
     marketingBatchInvite: process.env.TWILIO_MARKETING_BATCH_INVITE_SID || "HXceaecf7b1fb09d5b655e253c4173c9f7",
     acstRegistration: process.env.TWILIO_ACST_REGISTRATION_SID || "HX5f9b2ca863e76d4afe7074b8a2fbc8e9",
+    yksatRegistration: process.env.TWILIO_YKSAT_REGISTRATION_SID || "HXc4e44084feaa6c58baec56380fdeb818",
     acstAdmissionOffer: process.env.TWILIO_ACST_ADMISSION_OFFER_SID || "HXe1b207c0c74de0b197bcb489256802a8",
     acstResultPublished: "HX286fd699f569620677ac44238c93e140",
     acstExamSchedule: "HX1babb46fe64c292eb4a5571445775764",
@@ -1924,6 +1929,35 @@ async function processAcstWhatsAppQueue() {
                             console.log(`ACST admission marketing WhatsApp sent to non-admitted applicant ${intlPhone} (${appNumber})`);
                         } catch (mktErr) {
                             console.warn(`ACST admission marketing WhatsApp skipped/failed for ${intlPhone}:`, mktErr.message);
+                        }
+
+                        // Record explicit ACST consent in marketing_leads for CRM visibility.
+                        try {
+                            const digitsOnly = String(intlPhone).replace(/\D/g, "");
+                            const phone10 = digitsOnly.length >= 10 ? digitsOnly.slice(-10) : "";
+                            if (phone10.length === 10) {
+                                const nowIso = new Date().toISOString();
+                                await supabase.from("marketing_leads").upsert(
+                                    {
+                                        phone_normalized: phone10,
+                                        phone_intl: intlPhone,
+                                        full_name: studentName,
+                                        class_level: targetClassLabel,
+                                        target_exam: "ACST",
+                                        source: "acst_registration",
+                                        consent_given: true,
+                                        consent_source: "acst_registration",
+                                        consent_given_at: nowIso,
+                                        notes: `ACST App No: ${appNumber}`,
+                                        opted_out: false,
+                                        opted_out_at: null,
+                                        updated_at: nowIso
+                                    },
+                                    { onConflict: "phone_normalized" }
+                                );
+                            }
+                        } catch (leadErr) {
+                            console.warn(`ACST marketing lead sync warning for ${intlPhone}:`, leadErr.message);
                         }
                     } else {
                         console.log(`Skipped ACST admission marketing for already-admitted student (${intlPhone}, ${appNumber})`);
@@ -8036,12 +8070,7 @@ app.get("/api/student/acst-status", requireStudent, async (req, res) => {
             }
         }
 
-        const { data: contact } = await supabase
-            .schema("private")
-            .from("student_private_details")
-            .select("student_phone, student_email, guardian_name, guardian_phone, guardian_email, school_name, date_of_birth")
-            .eq("student_id", studentId)
-            .maybeSingle();
+        const contact = await getStudentPrivateContact(supabase, studentId);
 
         return res.json({
             success: true,
@@ -8080,6 +8109,13 @@ app.get("/api/student/acst-status", requireStudent, async (req, res) => {
 
 app.post("/api/student/acst/create-order", requireStudent, async (req, res) => {
     try {
+        if (req.body?.consentAccepted !== true) {
+            return res.status(400).json({
+                success: false,
+                message: "Please tick the consent checkbox before proceeding to payment."
+            });
+        }
+
         const supabase = getSupabaseAdmin();
         const studentId = req.studentUser.id;
 
@@ -8232,12 +8268,7 @@ app.post("/api/student/acst/verify-payment", requireStudent, async (req, res) =>
             return res.status(500).json({ success: false, message: "Active academic year not found." });
         }
 
-        const { data: contact } = await supabase
-            .schema("private")
-            .from("student_private_details")
-            .select("student_phone, student_email, guardian_name, guardian_phone, guardian_email, school_name, date_of_birth")
-            .eq("student_id", studentId)
-            .maybeSingle();
+        const contact = await getStudentPrivateContact(supabase, studentId);
 
         const { data: acstApp, error: appError } = await supabase
             .schema("private")
@@ -9070,8 +9101,16 @@ app.post("/api/public/yksat-registration", async (req, res) => {
             courseSlug,
             courseName,
             phase,
-            couponCode
+            couponCode,
+            consentAccepted
         } = req.body || {};
+
+        if (consentAccepted !== true) {
+            return res.status(400).json({
+                success: false,
+                message: "Please tick the WhatsApp & updates consent checkbox before registering for YKSAT."
+            });
+        }
 
         if (!fullName || !phone || !email) {
             return res.status(400).json({
@@ -9162,34 +9201,119 @@ app.post("/api/public/yksat-registration", async (req, res) => {
             console.warn("YKSAT confirmation email dispatch warning:", emailErr.message);
         }
 
-        // Dispatch SMS & WhatsApp
-        const intlPhone = newRecord.phone.startsWith("+")
-            ? newRecord.phone
-            : newRecord.phone.length === 10
-                ? `+91${newRecord.phone}`
-                : `+${newRecord.phone}`;
+        // Check whether student or guardian phone already belongs to an active admitted student.
+        let isAlreadyAdmitted = false;
+        try {
+            const supabase = getSupabaseAdmin();
+            const { data: admittedRows } = await supabase.rpc("service_get_admitted_normalized_phones");
+            const admittedSet = new Set(
+                (admittedRows || [])
+                    .map((r) => String(r?.phone_normalized || r || "").replace(/\D/g, "").slice(-10))
+                    .filter((d) => d.length === 10)
+            );
+            const candidateDigits = [newRecord.phone, newRecord.guardianPhone]
+                .map((p) => String(p || "").replace(/\D/g, "").slice(-10))
+                .filter((d) => d.length === 10);
+            isAlreadyAdmitted = candidateDigits.some((d) => admittedSet.has(d));
+        } catch (admCheckErr) {
+            console.warn("YKSAT admitted-student check warning:", admCheckErr.message);
+        }
+
+        // Dispatch SMS & WhatsApp to unique student + guardian phones
+        const targetPhones = collectUniqueIntlPhones(newRecord.phone, newRecord.guardianPhone);
+        const primaryPhone = targetPhones[0] || formatIndiaIntlPhone(newRecord.phone);
 
         const shortSms = `Dear ${newRecord.fullName}, your YKSAT Phase-I registration for ${newRecord.courseName} is confirmed! App No: ${applicationNumber}, Roll No: ${rollNumber}. Center: Y.K. Classes Palwal. - Y.K. Classes`;
 
         try {
-            const sentSms = await sendTwilioTextMessage(intlPhone, shortSms, "sms");
-            newRecord.delivery.sms = Boolean(sentSms.sent);
+            if (primaryPhone) {
+                const sentSms = await sendTwilioTextMessage(primaryPhone, shortSms, "sms");
+                newRecord.delivery.sms = Boolean(sentSms.sent);
+            }
         } catch (_) { }
 
-        try {
-            const templateOptions = {
-                contentSid: TWILIO_TEMPLATES.acstExamSchedule,
-                contentVariables: {
-                    "1": newRecord.fullName || "Student",
-                    "2": applicationNumber || "—",
-                    "3": "Upcoming Session",
-                    "4": "09:30 AM",
-                    "5": "Y.K. Classes Palwal Center"
+        // 1. Utility Registration Confirmation — sent to BOTH admitted & non-admitted students.
+        for (const waPhone of targetPhones) {
+            try {
+                let sentWa = null;
+                try {
+                    sentWa = await sendTwilioTextMessage(waPhone, "", "whatsapp", {
+                        contentSid: TWILIO_TEMPLATES.yksatRegistration,
+                        contentVariables: {
+                            "1": newRecord.fullName || "Student",
+                            "2": applicationNumber,
+                            "3": rollNumber,
+                            "4": newRecord.courseName || "YKSAT Program"
+                        }
+                    });
+                } catch (yksatTplErr) {
+                    console.warn(`YKSAT template fallback triggered for ${waPhone}:`, yksatTplErr.message);
+                    sentWa = await sendTwilioTextMessage(waPhone, "", "whatsapp", {
+                        contentSid: TWILIO_TEMPLATES.acstRegistration,
+                        contentVariables: {
+                            "1": newRecord.fullName || "Student",
+                            "2": `${applicationNumber} (Roll: ${rollNumber})`,
+                            "3": `YKSAT - ${newRecord.courseName || "Classroom Program"}`
+                        }
+                    });
                 }
-            };
-            const sentWa = await sendTwilioTextMessage(intlPhone, shortSms, "whatsapp", templateOptions);
-            newRecord.delivery.whatsapp = Boolean(sentWa.sent);
-        } catch (_) { }
+                if (sentWa?.sent) {
+                    newRecord.delivery.whatsapp = true;
+                }
+            } catch (waErr) {
+                console.warn(`YKSAT confirmation WhatsApp warning for ${waPhone}:`, waErr.message);
+            }
+
+            // 2. Marketing Offer — sent ONLY to non-admitted students (NEVER to already-admitted students).
+            if (!isAlreadyAdmitted) {
+                try {
+                    await sendTwilioTextMessage(waPhone, "", "whatsapp", {
+                        contentSid: TWILIO_TEMPLATES.acstAdmissionOffer,
+                        contentVariables: {
+                            "1": newRecord.fullName || "Student",
+                            "2": applicationNumber
+                        }
+                    });
+                    console.log(`YKSAT admission marketing WhatsApp sent to non-admitted applicant ${waPhone} (${applicationNumber})`);
+                } catch (mktErr) {
+                    console.warn(`YKSAT admission marketing WhatsApp skipped/failed for ${waPhone}:`, mktErr.message);
+                }
+            } else {
+                console.log(`Skipped YKSAT admission marketing for already-admitted student (${waPhone}, ${applicationNumber})`);
+            }
+        }
+
+        // Save non-admitted YKSAT registrant with explicit consent in marketing_leads CRM.
+        if (!isAlreadyAdmitted && primaryPhone) {
+            try {
+                const digitsOnly = String(primaryPhone).replace(/\D/g, "");
+                const phone10 = digitsOnly.length >= 10 ? digitsOnly.slice(-10) : "";
+                if (phone10.length === 10) {
+                    const supabase = getSupabaseAdmin();
+                    const nowIso = new Date().toISOString();
+                    await supabase.from("marketing_leads").upsert(
+                        {
+                            phone_normalized: phone10,
+                            phone_intl: primaryPhone,
+                            full_name: newRecord.fullName,
+                            class_level: newRecord.className,
+                            target_exam: "YKSAT",
+                            source: "yksat_registration",
+                            consent_given: true,
+                            consent_source: "yksat_registration",
+                            consent_given_at: nowIso,
+                            notes: `YKSAT App No: ${applicationNumber} | Roll: ${rollNumber} | ${newRecord.courseName}`,
+                            opted_out: false,
+                            opted_out_at: null,
+                            updated_at: nowIso
+                        },
+                        { onConflict: "phone_normalized" }
+                    );
+                }
+            } catch (leadErr) {
+                console.warn("YKSAT marketing lead sync warning:", leadErr.message);
+            }
+        }
 
         // Add to in-memory store
         yksatApplicationsStore.unshift(newRecord);

@@ -116,6 +116,7 @@ export default function YksatCourseDetails() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [registrationResult, setRegistrationResult] = useState(null);
   const [formError, setFormError] = useState("");
+  const [yksatConsent, setYksatConsent] = useState(false);
 
   const course = courses.find((item) => item.slug === courseSlug);
 
@@ -325,6 +326,11 @@ export default function YksatCourseDetails() {
       return;
     }
 
+    if (!yksatConsent) {
+      setFormError("Please tick the WhatsApp & updates consent checkbox before registering for YKSAT.");
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -336,6 +342,7 @@ export default function YksatCourseDetails() {
           courseSlug: course.slug,
           courseName: `${course.className} — ${course.program}`,
           couponCode: couponApplied && couponPricing ? couponPricing.couponCode : undefined,
+          consentAccepted: yksatConsent,
         }),
       });
 
@@ -759,7 +766,10 @@ export default function YksatCourseDetails() {
                         type="button"
                         className="button button-red"
                         style={{ marginTop: "16px", width: "100%", justifyContent: "center" }}
-                        onClick={() => setRegistrationResult(null)}
+                        onClick={() => {
+                          setRegistrationResult(null);
+                          setYksatConsent(false);
+                        }}
                       >
                         Register Another Candidate
                       </button>
@@ -982,6 +992,18 @@ export default function YksatCourseDetails() {
                         />
                       </label>
 
+                      <label className="consent-checkbox-label">
+                        <input
+                          type="checkbox"
+                          checked={yksatConsent}
+                          onChange={(e) => setYksatConsent(e.target.checked)}
+                          required
+                        />
+                        <span>
+                          I agree to receive my YKSAT registration confirmation, roll number, exam schedule, admit slip, scholarship results, and admission updates from Y.K. Classes on WhatsApp, SMS &amp; Email.
+                        </span>
+                      </label>
+
                       {formError && (
                         <p className="acst-payment-message error" role="alert">
                           {formError}
@@ -991,13 +1013,19 @@ export default function YksatCourseDetails() {
                       <button
                         className="button button-red acst-submit-button"
                         type="submit"
-                        disabled={isSubmitting}
+                        disabled={isSubmitting || !yksatConsent}
                       >
                         {isSubmitting
                           ? "Submitting Application..."
                           : `Pay ₹${couponApplied && couponPricing ? Math.round(couponPricing.finalFeePaise / 100) : Math.round(yksatFeePaise / 100)} and Register for YKSAT`}
                         <ArrowRight size={17} />
                       </button>
+
+                      {!yksatConsent && (
+                        <p className="consent-hint-note">
+                          Tick the consent box above to enable payment &amp; YKSAT registration.
+                        </p>
+                      )}
 
                       <p className="acst-form-status">
                         <ShieldCheck size={15} /> Offline test conducted at Y.K. Classes Palwal Center. Admit slip and schedule sent instantly.
