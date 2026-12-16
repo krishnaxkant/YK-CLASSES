@@ -435,6 +435,11 @@ app.post("/api/acst/create-order", async (req, res) => {
             throw new HttpError(403, "Sorry, registrations for Admission are closed now.");
         }
 
+        const eligibility = await checkAdmittedStudentExamEligibility(supabase, applicant, "ACST");
+        if (!eligibility.eligible) {
+            throw new HttpError(403, eligibility.message);
+        }
+
         const gateway = getRazorpayClient();
         const receipt = `acst_${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`;
 
@@ -1499,6 +1504,109 @@ async function getStudentPrivateContact(supabase, studentId) {
         return null;
     }
     return Array.isArray(data) ? data[0] || null : null;
+}
+
+const EXAM_INELIGIBLE_ADMITTED_CLASSES = new Set(["11", "DR"]);
+
+function normalizeExamPhone10(rawPhone) {
+    const digits = String(rawPhone || "").replace(/\D/g, "");
+    return digits.length >= 10 ? digits.slice(-10) : "";
+}
+
+async function checkAdmittedStudentExamEligibility(supabase, applicant, examName = "YKSAT") {
+    try {
+        const applicantPhone10 = normalizeExamPhone10(applicant?.phone);
+        const guardianPhone10 = normalizeExamPhone10(applicant?.guardianPhone);
+        const applicantEmail = String(applicant?.email || "").trim().toLowerCase();
+        const applicantDob = String(applicant?.dateOfBirth || "").trim();
+        const applicantFirstName = String(applicant?.fullName || "").trim().toLowerCase().split(/\s+/)[0] || "";
+
+        if (!applicantPhone10 && !guardianPhone10 && !applicantEmail) {
+            return { eligible: true, matchedStudent: null };
+        }
+
+        const { data: activeEnrollments, error: enrollErr } = await supabase
+            .from("enrollments")
+            .select("student_id, course_id, enrolled_at")
+            .eq("status", "active")
+            .order("enrolled_at", { ascending: false });
+
+        if (enrollErr || !activeEnrollments?.length) {
+            return { eligible: true, matchedStudent: null };
+        }
+
+        const studentCourseIdMap = new Map();
+        for (const row of activeEnrollments) {
+            if (row.student_id && row.course_id && !studentCourseIdMap.has(row.student_id)) {
+                studentCourseIdMap.set(row.student_id, row.course_id);
+            }
+        }
+
+        const studentIds = [...studentCourseIdMap.keys()];
+        const courseIds = [...new Set(studentCourseIdMap.values())];
+
+        const [coursesRes, profilesRes, detailsRes] = await Promise.all([
+            supabase.from("courses").select("id, class_code, course_name").in("id", courseIds),
+            supabase.from("profiles").select("id, full_name").in("id", studentIds),
+            supabase.rpc("admin_get_student_private_details", { p_student_ids: studentIds }),
+        ]);
+
+        if (coursesRes.error || detailsRes.error) {
+            return { eligible: true, matchedStudent: null };
+        }
+
+        const courseMap = new Map((coursesRes.data || []).map((c) => [c.id, c]));
+        const profileMap = new Map((profilesRes.data || []).map((p) => [p.id, p]));
+
+        let matchedStudent = null;
+
+        for (const detail of detailsRes.data || []) {
+            const stuPhone10 = normalizeExamPhone10(detail.student_phone);
+            const guardPhone10 = normalizeExamPhone10(detail.guardian_phone);
+            const stuEmail = String(detail.student_email || "").trim().toLowerCase();
+            const stuDob = String(detail.date_of_birth || "").trim();
+            const profile = profileMap.get(detail.student_id);
+            const stuFirstName = String(profile?.full_name || "").trim().toLowerCase().split(/\s+/)[0] || "";
+
+            const exactStudentPhoneMatch = Boolean(applicantPhone10 && stuPhone10 && applicantPhone10 === stuPhone10);
+            const exactStudentEmailMatch = Boolean(applicantEmail && stuEmail && applicantEmail === stuEmail);
+            const sharedGuardianPhone = Boolean(
+                guardPhone10 &&
+                ((guardianPhone10 && guardianPhone10 === guardPhone10) ||
+                 (applicantPhone10 && applicantPhone10 === guardPhone10))
+            );
+            const sameIdentityViaDobOrName = Boolean(
+                (applicantDob && stuDob && applicantDob === stuDob) ||
+                (applicantFirstName && stuFirstName && applicantFirstName === stuFirstName)
+            );
+
+            if (exactStudentPhoneMatch || exactStudentEmailMatch || (sharedGuardianPhone && sameIdentityViaDobOrName)) {
+                const course = courseMap.get(studentCourseIdMap.get(detail.student_id));
+                const classCode = String(course?.class_code || "").trim().toUpperCase();
+                matchedStudent = {
+                    studentId: detail.student_id,
+                    fullName: profile?.full_name || "",
+                    classCode,
+                    courseName: course?.course_name || "",
+                };
+                if (EXAM_INELIGIBLE_ADMITTED_CLASSES.has(classCode)) {
+                    break;
+                }
+            }
+        }
+
+        if (matchedStudent && EXAM_INELIGIBLE_ADMITTED_CLASSES.has(matchedStudent.classCode)) {
+            const message = matchedStudent.classCode === "11"
+                ? `You are not eligible to give ${examName}. Students currently enrolled in Class 11 do not need to apply for ${examName} — your Class 11 scholarship automatically carries forward on promotion to Class 12.`
+                : `You are not eligible to give ${examName}. Students currently enrolled in the Dropper batch are not eligible to apply for ${examName}.`;
+            return { eligible: false, matchedStudent, message };
+        }
+
+        return { eligible: true, matchedStudent };
+    } catch (err) {
+        console.warn(`${examName} admitted eligibility check warning:`, err.message);
+        return { eligible: true, matchedStudent: null };
+    }
 }
 
 async function sendTwilioTextMessage(to, body, channel = "sms", templateOptions = null) {
@@ -7988,7 +8096,7 @@ const ACST_CLASS_PROGRESSION = {
         targetClassName: null,
         targetCourses: [],
         allowBatchTypeSelection: false,
-        message: "Students currently enrolled in Class 11 do not need to register for Class 12 ACST. When the institute promotes you to Class 12, your earned Class 11 scholarship percentage will automatically carry forward to your Class 12 tuition fees."
+        message: "You are not eligible to give ACST. Students currently enrolled in Class 11 do not need to register for Class 12 ACST. When the institute promotes you to Class 12, your earned Class 11 scholarship percentage will automatically carry forward to your Class 12 tuition fees."
     },
     "12": {
         allowed: true,
@@ -8008,7 +8116,7 @@ const ACST_CLASS_PROGRESSION = {
         targetClassName: null,
         targetCourses: [],
         allowBatchTypeSelection: false,
-        message: "ACST registration is not applicable for Dropper batch students."
+        message: "You are not eligible to give ACST. ACST registration is not applicable for Dropper batch students."
     }
 };
 
@@ -9132,6 +9240,20 @@ app.post("/api/public/yksat-registration", async (req, res) => {
             return res.status(400).json({
                 success: false,
                 message: "Full Name, Mobile Number, and Email Address are mandatory."
+            });
+        }
+
+        // Block already-admitted Class 11th & Dropper students from registering for YKSAT
+        const supabaseEligibility = getSupabaseAdmin();
+        const yksatEligibility = await checkAdmittedStudentExamEligibility(
+            supabaseEligibility,
+            { fullName, phone, guardianPhone, email, dateOfBirth },
+            "YKSAT"
+        );
+        if (!yksatEligibility.eligible) {
+            return res.status(403).json({
+                success: false,
+                message: yksatEligibility.message
             });
         }
 
