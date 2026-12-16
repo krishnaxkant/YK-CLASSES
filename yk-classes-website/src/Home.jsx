@@ -329,6 +329,7 @@ export default function Home() {
     }
   }, [location.pathname, location.hash]);
   const [selectedCourse, setSelectedCourse] = useState("");
+  const [enquiryConsent, setEnquiryConsent] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState("");
   const [submitError, setSubmitError] = useState("");
@@ -639,6 +640,11 @@ export default function Home() {
     const form = event.currentTarget;
     if (!form.reportValidity()) return;
 
+    if (!enquiryConsent) {
+      setSubmitError("Please tick the consent checkbox to submit your enquiry.");
+      return;
+    }
+
     const formData = new FormData(form);
     const payload = {
       name: formData.get("name")?.toString().trim(),
@@ -646,6 +652,7 @@ export default function Home() {
       course: formData.get("course")?.toString().trim(),
       message: formData.get("message")?.toString().trim() || "Not provided",
       website: formData.get("website")?.toString().trim() || "",
+      consentAccepted: true,
     };
 
     setIsSubmitting(true);
@@ -667,9 +674,25 @@ export default function Home() {
         );
       }
 
+      // Also save consented enquiry in Marketing Leads CRM (non-blocking)
+      void fetch(`${BACKEND}/api/public/leads/capture`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: payload.name,
+          phone: payload.phone,
+          targetExam: payload.course,
+          message: payload.message,
+          source: "website_enquiry",
+          consentAccepted: true,
+          sendWhatsApp: true,
+        }),
+      }).catch(() => {});
+
       setSubmitSuccess("Thank you! Your enquiry has been sent successfully. Our team will contact you soon.");
       form.reset();
       setSelectedCourse("");
+      setEnquiryConsent(false);
     } catch (error) {
       setSubmitError(
         error.message || "Unable to send your enquiry. Please try again."
@@ -1175,17 +1198,36 @@ export default function Home() {
                     Message <span className="optional">(optional)</span>
                     <textarea name="message" rows="3" placeholder="How can we help?" />
                   </label>
+
+                  <label className="consent-checkbox-label">
+                    <input
+                      type="checkbox"
+                      name="whatsappConsent"
+                      checked={enquiryConsent}
+                      onChange={(event) => setEnquiryConsent(event.target.checked)}
+                      required
+                    />
+                    <span>
+                      I agree to receive course details, scholarship updates, and admission notifications from Y.K. Classes on WhatsApp and phone.
+                    </span>
+                  </label>
                 </div>
 
 
                 <button
                   type="submit"
                   className="button button-red submit-button"
-                  disabled={isSubmitting}
+                  disabled={!enquiryConsent || isSubmitting}
                 >
                   {isSubmitting ? "Sending..." : "Submit Enquiry"}
                   <ArrowRight size={17} />
                 </button>
+
+                {!enquiryConsent && (
+                  <p className="consent-hint-note">
+                    <ShieldCheck size={14} /> Tick the consent box above to enable enquiry submission.
+                  </p>
+                )}
 
                 {submitSuccess && (
                   <p className="form-feedback" role="status">

@@ -45,6 +45,13 @@ export async function handleEnquiry(req, res) {
   const course = cleanText(body.course, 120);
   const message = cleanText(body.message, 3000) || "Not provided";
 
+  if (body.consentAccepted !== true) {
+    return sendJson(res, 400, {
+      success: false,
+      error: "Please tick the consent checkbox to submit your enquiry.",
+    });
+  }
+
   if (!name || !phone || !course) {
     return sendJson(res, 400, {
       success: false,

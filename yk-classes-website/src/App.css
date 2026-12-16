@@ -3274,6 +3274,54 @@ h1, h2, h3, h4, h5, h6 {
   border-color: #cbd5e1 !important;
 }
 
+.consent-checkbox-label {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: flex-start !important;
+  gap: 10px !important;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  cursor: pointer;
+  margin-top: 4px;
+}
+
+.consent-checkbox-label input[type="checkbox"] {
+  width: 18px !important;
+  height: 18px !important;
+  min-width: 18px;
+  margin: 2px 0 0 !important;
+  padding: 0 !important;
+  accent-color: #e31837;
+  cursor: pointer;
+}
+
+.consent-checkbox-label span {
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: #334155;
+}
+
+.consent-hint-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 10px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.submit-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
 /* ==========================================================================
    ACST OVERVIEW RESPONSIVE BREAKPOINTS
    ========================================================================== */

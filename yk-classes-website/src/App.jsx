@@ -10,6 +10,7 @@ import YKSAT from "./pages/YKSAT";
 import YksatCourses from "./pages/YksatCourses";
 import YksatCourseDetails from "./pages/YksatCourseDetails";
 import Careers from "./pages/Careers";
+import Brochure from "./pages/Brochure";
 
 export default function App() {
   return (
@@ -24,6 +25,7 @@ export default function App() {
           <Route path="/yksat/courses" element={<YksatCourses />} />
           <Route path="/yksat/admission/:courseSlug" element={<YksatCourseDetails />} />
           <Route path="/careers" element={<Careers />} />
+          <Route path="/brochure" element={<Brochure />} />
           <Route path="/acst-results" element={<Navigate to="/" replace />} />
           <Route path="/acst-results/:sessionId" element={<Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />

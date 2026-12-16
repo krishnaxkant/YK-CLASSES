@@ -26,6 +26,7 @@ import {
   LogOut,
   RefreshCw,
   Save,
+  Send,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -40,6 +41,7 @@ import FeeReceipts from "./FeeReceipts";
 import FacultyManagement from "./FacultyManagement";
 import ClassAssignments from "./ClassAssignments";
 import StudentReviewsManagement from "./StudentReviewsManagement";
+import MarketingWhatsAppManagement from "./MarketingWhatsAppManagement";
 import StudentComplaintsManagement from "./StudentComplaintsManagement";
 import FacultyMeetingsManagement from "./FacultyMeetingsManagement";
 import AdminAcstResults from "./AdminAcstResults";
@@ -6439,6 +6441,14 @@ function AdminPortalApp() {
         </button>
         <button
           type="button"
+          className={`sidebar-link ${activeSection === "marketing" ? "sidebar-link-active" : ""}`}
+          onClick={() => setActiveSection("marketing")}
+        >
+          <Send size={17} />
+          Marketing &amp; WhatsApp
+        </button>
+        <button
+          type="button"
           className={`sidebar-link ${activeSection === "resumes" ? "sidebar-link-active" : ""}`}
           onClick={() => setActiveSection("resumes")}
         >
@@ -6759,6 +6769,8 @@ function AdminPortalApp() {
           <FacultyMeetingsManagement accessToken={session.access_token} showNotice={showNotice} />
         ) : activeSection === "reviews" ? (
           <StudentReviewsManagement accessToken={session.access_token} showNotice={showNotice} />
+        ) : activeSection === "marketing" ? (
+          <MarketingWhatsAppManagement accessToken={session.access_token} showNotice={showNotice} />
         ) : activeSection === "resumes" ? (
           <ResumesManagement accessToken={session.access_token} showNotice={showNotice} />
         ) : activeSection === "complaints" ? (

@@ -29,6 +29,7 @@ export default function Navbar() {
         ["Student Reviews", "/reviews", "route"],
         ["ACST", "/fees", "route"],
         ["YKSAT", "/yksat", "route"],
+        ["Brochure", "/brochure", "route"],
         ["Careers", "/careers", "route"],
     ];
 
