@@ -22,6 +22,9 @@ const OPT_IN_KEYWORDS = new Set([
     "unstop"
 ]);
 
+const SURVEY_YES_KEYWORDS = new Set(["yes", "y", "haan", "ha", "han", "हां", "हाँ", "जी", "ji"]);
+const SURVEY_NO_KEYWORDS = new Set(["no", "n", "nahi", "na", "नहीं", "नही"]);
+
 const leadCaptureAttempts = new Map();
 
 function normalizeIndiaPhone10(rawPhone) {
@@ -88,10 +91,34 @@ export function registerMarketingAndWhatsAppRoutes({
     // Manual broadcast templates shown in Admin Portal -> Send Campaign.
     // All event-triggered messages (Enquiry, Brochure, ACST/YKSAT Registration,
     // ACST/YKSAT Registrations Opened) run automatically in the background.
+    const HINDI_SURVEY_PREVIEW = `📚 *Admission Open* - Y.K. CLASSES, PALWAL – सत्र {{1}}
+
+🙏 *आदरणीय अभिभावकगण, सादर नमस्कार!*
+
+*क्या आप चाहते हैं कि आपका बच्चा स्कूल की पढ़ाई के साथ-साथ प्रतियोगी परीक्षाओं की तैयारी भी सही मार्गदर्शन में अभी से शुरू करे?*
+
+*हमारे कोर्स:*
+Class - 8th, 9th, 10th : Foundation
+Class - 11th, 12th & Droppers : Science (IIT-JEE / NEET)
+
+हम आगामी सत्र की प्रवेश योजना तैयार कर रहे हैं। इसलिए आपसे एक छोटी-सी जानकारी चाहिए है।
+
+*कृपया इस मैसेज का जवाब देना न भूलें।* आपके एक जवाब से हमें आपके बच्चे के भविष्य की तैयारी की योजना बनाने में मदद मिलेगी।
+*YES* – यदि आप सत्र {{1}} में अपने बच्चे को IIT-JEE / NEET / Foundation की तैयारी करवाने के इच्छुक हैं।
+*NO* – IIT / NEET की तैयारी एडमिशन की कोई योजना नहीं है।
+
+*विशेष अनुरोध:* कृपया *YES* या *NO* में से किसी एक विकल्प के साथ Reply अवश्य करें। आपकी प्रतिक्रिया की प्रतीक्षा रहेगी।
+
+🏫 *Y.K. CLASSES, PALWAL*
+📍 Opposite IndusInd Bank, New Colony Road, Agra Chowk, Palwal
+📞 9518641228
+
+*आपके बच्चे की सफलता, हमारा संकल्प!*`;
+
     const MARKETING_TEMPLATE_CATALOG = [
         {
             key: "yk_custom_update",
-            name: "Custom Update / Announcement",
+            name: "Custom Text Update",
             category: "MARKETING",
             sid: twilioTemplates.customUpdate,
             bodyPreview: "Dear {{1}}, update from Y.K. Classes, Palwal: {{2}} — {{3}} Visit https://ykclasses.in or call +91 9518641228 for details. Reply STOP to opt out.",
@@ -99,6 +126,49 @@ export function registerMarketingAndWhatsAppRoutes({
                 { slot: "1", label: "Student Name (auto-filled per lead)", auto: true },
                 { slot: "2", label: "Update Headline", defaultValue: "New IIT-JEE & NEET Batch Update" },
                 { slot: "3", label: "Your Custom Message", multiline: true, defaultValue: "Free demo classes start this Monday at 4 PM at Palwal Center. Limited seats available." }
+            ],
+            estimatedCostInr: 1.0
+        },
+        {
+            key: "yk_image_broadcast",
+            name: "Image / Poster + Message",
+            category: "MARKETING",
+            mediaType: "image",
+            mediaSlot: "4",
+            sid: twilioTemplates.imageBroadcast,
+            bodyPreview: "Dear {{1}}, {{2}} — {{3}} Visit https://ykclasses.in or call +91 9518641228. Reply STOP to opt out.",
+            variables: [
+                { slot: "1", label: "Student Name (auto-filled per lead)", auto: true },
+                { slot: "2", label: "Poster Headline", defaultValue: "IIT-JEE & NEET Admissions Open" },
+                { slot: "3", label: "Caption Message", multiline: true, defaultValue: "Join Y.K. Classes Palwal for structured coaching and up to 100% scholarship." },
+                { slot: "4", label: "Uploaded Image File", media: "image", defaultValue: "sample-poster.png" }
+            ],
+            estimatedCostInr: 1.0
+        },
+        {
+            key: "yk_video_broadcast",
+            name: "Video (MP4) + Message",
+            category: "MARKETING",
+            mediaType: "video",
+            mediaSlot: "4",
+            sid: twilioTemplates.videoBroadcast,
+            bodyPreview: "Dear {{1}}, {{2}} — {{3}} Visit https://ykclasses.in or call +91 9518641228. Reply STOP to opt out.",
+            variables: [
+                { slot: "1", label: "Student Name (auto-filled per lead)", auto: true },
+                { slot: "2", label: "Video Title", defaultValue: "Y.K. Classes Toppers & Campus Highlights" },
+                { slot: "3", label: "Caption Message", multiline: true, defaultValue: "Watch our latest update and register for upcoming batches in Palwal." },
+                { slot: "4", label: "Uploaded Video File (MP4)", media: "video", defaultValue: "sample-video.mp4" }
+            ],
+            estimatedCostInr: 1.0
+        },
+        {
+            key: "yk_hindi_admission_survey",
+            name: "Hindi Admission Survey (सत्र 2027-28 · YES/NO)",
+            category: "MARKETING",
+            sid: twilioTemplates.hindiAdmissionSurvey,
+            bodyPreview: HINDI_SURVEY_PREVIEW,
+            variables: [
+                { slot: "1", label: "Academic Session (सत्र)", defaultValue: "2027-28" }
             ],
             estimatedCostInr: 1.0
         }
@@ -355,6 +425,68 @@ export function registerMarketingAndWhatsAppRoutes({
                     });
 
                     return res.status(200).type("text/xml").send(buildTwimlMessage(startReply));
+                }
+
+                // 3b. Handle Hindi Admission Survey YES / NO replies
+                const trimmedLower = bodyText.trim().toLowerCase();
+                if (SURVEY_YES_KEYWORDS.has(normalizedCmd) || SURVEY_YES_KEYWORDS.has(trimmedLower)) {
+                    if (phone10.length === 10) {
+                        await supabase.from("marketing_leads").upsert(
+                            {
+                                phone_normalized: phone10,
+                                phone_intl: phoneIntl,
+                                full_name: profileName || "Parent / Student",
+                                source: "whatsapp_inbound",
+                                consent_given: true,
+                                consent_source: "whatsapp_survey_yes",
+                                consent_given_at: nowIso,
+                                notes: "Survey Reply: YES (Interested in 2027-28 Admission)",
+                                opted_out: false,
+                                updated_at: nowIso
+                            },
+                            { onConflict: "phone_normalized" }
+                        );
+                    }
+                    const yesReply = "धन्यवाद! सत्र 2027-28 के लिए आपकी रुचि दर्ज कर ली गई है। Y.K. Classes, Palwal की टीम जल्द ही आपसे संपर्क करेगी। हेल्पलाइन: +91 9518641228";
+                    await supabase.from("whatsapp_messages").insert({
+                        phone_normalized: phoneKey,
+                        phone_intl: phoneIntl,
+                        profile_name: profileName,
+                        direction: "outbound",
+                        body: yesReply,
+                        is_auto_reply: true,
+                        read_by_admin: true
+                    });
+                    return res.status(200).type("text/xml").send(buildTwimlMessage(yesReply));
+                }
+
+                if (SURVEY_NO_KEYWORDS.has(normalizedCmd) || SURVEY_NO_KEYWORDS.has(trimmedLower)) {
+                    if (phone10.length === 10) {
+                        await supabase.from("marketing_leads").upsert(
+                            {
+                                phone_normalized: phone10,
+                                phone_intl: phoneIntl,
+                                full_name: profileName || "Parent / Student",
+                                source: "whatsapp_inbound",
+                                consent_given: true,
+                                consent_source: "whatsapp_survey_no",
+                                notes: "Survey Reply: NO (Not planning admission right now)",
+                                updated_at: nowIso
+                            },
+                            { onConflict: "phone_normalized" }
+                        );
+                    }
+                    const noReply = "धन्यवाद! आपके समय और प्रतिक्रिया के लिए आभार। भविष्य में किसी भी जानकारी के लिए Y.K. Classes, Palwal हमेशा उपलब्ध है।";
+                    await supabase.from("whatsapp_messages").insert({
+                        phone_normalized: phoneKey,
+                        phone_intl: phoneIntl,
+                        profile_name: profileName,
+                        direction: "outbound",
+                        body: noReply,
+                        is_auto_reply: true,
+                        read_by_admin: true
+                    });
+                    return res.status(200).type("text/xml").send(buildTwimlMessage(noReply));
                 }
 
                 // 4. Normal incoming enquiry/message: auto-capture opt-in lead if not yet in CRM
@@ -630,6 +762,74 @@ export function registerMarketingAndWhatsAppRoutes({
         }
     });
 
+    // Upload image (JPG/PNG/WEBP, max 5 MB) or video (MP4, max 16 MB) to public Supabase Storage for WhatsApp media messages
+    adminRouter.post("/marketing/media/upload", express.raw({ type: "*/*", limit: "18mb" }), async (req, res) => {
+        try {
+            const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+            if (!buffer.length) {
+                return res.status(400).json({ success: false, message: "Please select an image or video file to upload." });
+            }
+
+            let rawName = String(req.query.fileName || req.headers["x-file-name"] || "media.png");
+            try { rawName = decodeURIComponent(rawName); } catch (_) { }
+            const cleanName = rawName.split(/[\/\\]/).pop().slice(0, 120);
+            const extMatch = cleanName.toLowerCase().match(/\.(jpg|jpeg|png|webp|mp4)$/);
+            if (!extMatch) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Only JPG, PNG, WEBP images and MP4 videos are supported on WhatsApp."
+                });
+            }
+
+            const ext = extMatch[1];
+            const isVideo = ext === "mp4";
+            const maxBytes = isVideo ? 16 * 1024 * 1024 : 5 * 1024 * 1024;
+            if (buffer.length > maxBytes) {
+                return res.status(400).json({
+                    success: false,
+                    message: isVideo
+                        ? "WhatsApp supports MP4 videos up to 16 MB. Please compress the video slightly and try again."
+                        : "WhatsApp supports images up to 5 MB."
+                });
+            }
+
+            const MIME_MAP = {
+                jpg: "image/jpeg",
+                jpeg: "image/jpeg",
+                png: "image/png",
+                webp: "image/webp",
+                mp4: "video/mp4"
+            };
+            const contentType = MIME_MAP[ext];
+            const storagePath = `campaigns/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+            const supabase = getSupabaseAdmin();
+
+            const { error: uploadErr } = await supabase.storage
+                .from("marketing-media")
+                .upload(storagePath, buffer, { contentType, upsert: false });
+
+            if (uploadErr) throw uploadErr;
+
+            const baseUrl = String(process.env.SUPABASE_URL || "").replace(/\/$/, "");
+            const publicUrl = `${baseUrl}/storage/v1/object/public/marketing-media/${storagePath}`;
+
+            return res.status(201).json({
+                success: true,
+                storagePath,
+                publicUrl,
+                mediaKind: isVideo ? "video" : "image",
+                fileName: cleanName,
+                sizeBytes: buffer.length
+            });
+        } catch (error) {
+            console.error("Marketing media upload error:", error.message);
+            return res.status(500).json({
+                success: false,
+                message: error.message || "Could not upload media file right now."
+            });
+        }
+    });
+
     adminRouter.get("/marketing/templates", (req, res) => {
         return res.json({ success: true, templates: MARKETING_TEMPLATE_CATALOG });
     });
@@ -786,9 +986,12 @@ export function registerMarketingAndWhatsAppRoutes({
             const nowIso = new Date().toISOString();
 
             for (const lead of eligible) {
-                const vars = { "1": lead.full_name || "Student" };
+                const vars = {};
                 for (const v of templateMeta.variables) {
-                    if (v.auto) continue;
+                    if (v.auto) {
+                        vars[v.slot] = lead.full_name || "Student";
+                        continue;
+                    }
                     const userVal = String(params[v.slot] ?? "").trim();
                     vars[v.slot] = userVal || v.defaultValue || "Y.K. Classes";
                 }
@@ -988,8 +1191,10 @@ export function registerMarketingAndWhatsAppRoutes({
         try {
             const phoneKey = normalizeIndiaPhone10(req.params.phone) || String(req.params.phone || "").replace(/\D/g, "");
             const replyText = String(req.body?.message || "").trim();
-            if (!phoneKey || !replyText || replyText.length > 1500) {
-                return res.status(400).json({ success: false, message: "Enter a valid reply message (max 1500 characters)." });
+            const mediaUrl = String(req.body?.mediaUrl || "").trim().slice(0, 1000);
+            const mediaKind = String(req.body?.mediaKind || "").trim();
+            if (!phoneKey || (!replyText && !mediaUrl) || replyText.length > 1500) {
+                return res.status(400).json({ success: false, message: "Type a valid reply message (max 1500 chars) or attach an image/video." });
             }
 
             const supabase = getSupabaseAdmin();
@@ -1013,7 +1218,16 @@ export function registerMarketingAndWhatsAppRoutes({
             }
 
             const phoneIntl = lastInbound?.phone_intl || (phoneKey.length === 10 ? `+91${phoneKey}` : `+${phoneKey}`);
-            const waRes = await sendTwilioTextMessage(phoneIntl, replyText, "whatsapp");
+            const waRes = await sendTwilioTextMessage(
+                phoneIntl,
+                replyText,
+                "whatsapp",
+                mediaUrl ? { mediaUrl } : null
+            );
+
+            const savedBody = mediaUrl
+                ? `${replyText ? `${replyText}\n` : ""}[${mediaKind === "video" ? "Video" : "Image"}: ${mediaUrl}]`
+                : replyText;
 
             const { data: savedMsg, error: saveError } = await supabase
                 .from("whatsapp_messages")
@@ -1022,7 +1236,7 @@ export function registerMarketingAndWhatsAppRoutes({
                     phone_intl: phoneIntl,
                     profile_name: lastInbound?.profile_name || null,
                     direction: "outbound",
-                    body: replyText,
+                    body: savedBody,
                     twilio_sid: waRes?.sid || null,
                     is_auto_reply: false,
                     read_by_admin: true

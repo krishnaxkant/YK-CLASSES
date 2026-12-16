@@ -3,9 +3,12 @@ import {
   Ban,
   CheckCircle2,
   Eye,
+  Film,
+  Image as ImageIcon,
   Inbox,
   Megaphone,
   MessageCircle,
+  Paperclip,
   Plus,
   RefreshCw,
   Search,
@@ -13,6 +16,7 @@ import {
   ShieldCheck,
   Upload,
   Users,
+  X,
 } from "lucide-react";
 import "./MarketingWhatsAppManagement.css";
 
@@ -107,6 +111,8 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
   const [cooldownDays, setCooldownDays] = useState(3);
   const [dryRunResult, setDryRunResult] = useState(null);
   const [campaignBusy, setCampaignBusy] = useState(false);
+  const [uploadedMedia, setUploadedMedia] = useState(null);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
 
   // Inbox state
   const [threads, setThreads] = useState([]);
@@ -115,6 +121,8 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
   const [activePhone, setActivePhone] = useState("");
   const [activeThread, setActiveThread] = useState(null);
   const [replyText, setReplyText] = useState("");
+  const [replyMedia, setReplyMedia] = useState(null);
+  const [uploadingReplyMedia, setUploadingReplyMedia] = useState(false);
   const [sendingReply, setSendingReply] = useState(false);
 
   const loadLeads = useCallback(async () => {
@@ -207,9 +215,12 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
   const renderedPreview = useMemo(() => {
     if (!activeTemplate) return "";
     let text = activeTemplate.bodyPreview || "";
-    text = text.replace(/\{\{1\}\}/g, "[Student Name]");
     for (const v of activeTemplate.variables || []) {
-      if (v.auto) continue;
+      if (v.auto) {
+        text = text.replace(new RegExp(`\\{\\{${v.slot}\\}\\}`, "g"), "[Student Name]");
+        continue;
+      }
+      if (v.media) continue;
       const val = String(templateParams[v.slot] ?? "").trim() || v.defaultValue || `{{${v.slot}}}`;
       text = text.replace(new RegExp(`\\{\\{${v.slot}\\}\\}`, "g"), val);
     }
@@ -219,6 +230,7 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
   const handleSelectTemplate = (key) => {
     setSelectedTemplateKey(key);
     setDryRunResult(null);
+    setUploadedMedia(null);
     const chosen = templates.find((t) => t.key === key);
     if (chosen) {
       const nextParams = {};
@@ -226,6 +238,70 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
         if (!v.auto) nextParams[v.slot] = v.defaultValue || "";
       }
       setTemplateParams(nextParams);
+    }
+  };
+
+  const uploadMediaFile = async (file) => {
+    const response = await fetch(
+      `${API_BASE}/api/admin/marketing/media/upload?fileName=${encodeURIComponent(file.name)}`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": file.type || "application/octet-stream",
+          "X-File-Name": encodeURIComponent(file.name),
+        },
+        body: file,
+      }
+    );
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result.success !== true) {
+      throw new Error(result.message || "Media upload failed.");
+    }
+    return result;
+  };
+
+  const handleCampaignMediaUpload = async (event, slot, expectedType) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    if (expectedType === "image" && !file.type.startsWith("image/")) {
+      showNotice("Please select a JPG, PNG, or WEBP image file.", "error");
+      return;
+    }
+    if (expectedType === "video" && file.type !== "video/mp4" && !file.name.toLowerCase().endsWith(".mp4")) {
+      showNotice("WhatsApp videos must be in MP4 format (max 16 MB).", "error");
+      return;
+    }
+
+    setUploadingMedia(true);
+    try {
+      const uploaded = await uploadMediaFile(file);
+      setUploadedMedia(uploaded);
+      setTemplateParams((prev) => ({ ...prev, [slot]: uploaded.storagePath }));
+      setDryRunResult(null);
+      showNotice(`${uploaded.mediaKind === "video" ? "Video" : "Image"} uploaded and ready to broadcast!`, "success");
+    } catch (err) {
+      showNotice(err.message, "error");
+    } finally {
+      setUploadingMedia(false);
+    }
+  };
+
+  const handleInboxMediaUpload = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setUploadingReplyMedia(true);
+    try {
+      const uploaded = await uploadMediaFile(file);
+      setReplyMedia(uploaded);
+      showNotice(`${uploaded.mediaKind === "video" ? "Video" : "Image"} attached. Click Send to deliver.`, "success");
+    } catch (err) {
+      showNotice(err.message, "error");
+    } finally {
+      setUploadingReplyMedia(false);
     }
   };
 
@@ -366,14 +442,18 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
 
   const handleSendReply = async (e) => {
     e.preventDefault();
-    if (!activePhone || !replyText.trim()) return;
+    if (!activePhone || (!replyText.trim() && !replyMedia)) return;
     setSendingReply(true);
     try {
       const res = await api(`/api/admin/whatsapp/inbox/${activePhone}/reply`, accessToken, {
         method: "POST",
-        body: { message: replyText.trim() },
+        body: {
+          message: replyText.trim(),
+          ...(replyMedia ? { mediaUrl: replyMedia.publicUrl, mediaKind: replyMedia.mediaKind } : {}),
+        },
       });
       setReplyText("");
+      setReplyMedia(null);
       setActiveThread((prev) =>
         prev ? { ...prev, messages: [...(prev.messages || []), res.message] } : prev
       );
@@ -688,7 +768,7 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
 
               {templates.length > 1 && (
                 <div className="mkt-field">
-                  <label>Message Template</label>
+                  <label>Broadcast Type</label>
                   <select
                     value={selectedTemplateKey}
                     onChange={(e) => handleSelectTemplate(e.target.value)}
@@ -710,7 +790,39 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
                       .map((v) => (
                         <div className="mkt-field" key={v.slot}>
                           <label>{v.label}</label>
-                          {v.multiline ? (
+                          {v.media ? (
+                            <div className="mkt-media-upload-box">
+                              <label className="mkt-media-upload-btn">
+                                {v.media === "video" ? <Film size={16} /> : <ImageIcon size={16} />}
+                                <span>
+                                  {uploadingMedia
+                                    ? "Uploading..."
+                                    : uploadedMedia
+                                      ? `Change ${v.media === "video" ? "Video" : "Image"} (${uploadedMedia.fileName})`
+                                      : v.media === "video"
+                                        ? "Upload MP4 Video (max 16 MB)"
+                                        : "Upload Image / Poster (JPG, PNG, max 5 MB)"}
+                                </span>
+                                <input
+                                  type="file"
+                                  accept={v.media === "video" ? "video/mp4,.mp4" : "image/jpeg,image/png,image/webp"}
+                                  onChange={(e) => handleCampaignMediaUpload(e, v.slot, v.media)}
+                                  disabled={uploadingMedia}
+                                  hidden
+                                />
+                              </label>
+                              {uploadedMedia?.publicUrl && (
+                                <div className="mkt-media-preview-wrap">
+                                  {uploadedMedia.mediaKind === "video" ? (
+                                    <video src={uploadedMedia.publicUrl} controls className="mkt-media-preview" />
+                                  ) : (
+                                    <img src={uploadedMedia.publicUrl} alt="Uploaded poster preview" className="mkt-media-preview" />
+                                  )}
+                                  <small>{(uploadedMedia.sizeBytes / (1024 * 1024)).toFixed(2)} MB · Ready to send</small>
+                                </div>
+                              )}
+                            </div>
+                          ) : v.multiline ? (
                             <textarea
                               rows={3}
                               value={templateParams[v.slot] ?? ""}
@@ -942,7 +1054,32 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
                   ))}
                 </div>
 
+                {replyMedia && (
+                  <div className="mkt-reply-media-bar">
+                    <span>
+                      {replyMedia.mediaKind === "video" ? <Film size={14} /> : <ImageIcon size={14} />}
+                      Attached: <strong>{replyMedia.fileName}</strong>
+                    </span>
+                    <button type="button" className="mkt-mini-btn" onClick={() => setReplyMedia(null)}>
+                      <X size={13} /> Remove
+                    </button>
+                  </div>
+                )}
+
                 <form className="mkt-chat-composer" onSubmit={handleSendReply}>
+                  <label
+                    className={`mkt-attach-btn ${!activeThread.canFreeReply || uploadingReplyMedia ? "disabled" : ""}`}
+                    title="Attach image (JPG/PNG) or video (MP4)"
+                  >
+                    <Paperclip size={16} />
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,video/mp4,.mp4"
+                      onChange={handleInboxMediaUpload}
+                      disabled={!activeThread.canFreeReply || uploadingReplyMedia || sendingReply}
+                      hidden
+                    />
+                  </label>
                   <input
                     type="text"
                     value={replyText}
@@ -950,14 +1087,14 @@ export default function MarketingWhatsAppManagement({ accessToken, showNotice })
                     disabled={!activeThread.canFreeReply || sendingReply}
                     placeholder={
                       activeThread.canFreeReply
-                        ? "Type your WhatsApp reply (100% FREE inside 24h window)..."
-                        : "24h reply window expired — use Campaign template instead"
+                        ? "Type reply or attach image/video (24h window)..."
+                        : "24h reply window expired — use Send Campaign instead"
                     }
                   />
                   <button
                     type="submit"
                     className="mkt-btn-primary"
-                    disabled={!activeThread.canFreeReply || !replyText.trim() || sendingReply}
+                    disabled={!activeThread.canFreeReply || (!replyText.trim() && !replyMedia) || sendingReply || uploadingReplyMedia}
                   >
                     <Send size={15} /> {sendingReply ? "Sending..." : "Send"}
                   </button>

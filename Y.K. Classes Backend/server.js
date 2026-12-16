@@ -1463,6 +1463,9 @@ const TWILIO_TEMPLATES = {
     enquirySubmitted: process.env.TWILIO_ENQUIRY_SUBMITTED_SID || "HX491723f5aea6173497a018edd7c7ab91",
     acstRegistrationsOpen: process.env.TWILIO_ACST_REGISTRATIONS_OPEN_SID || "HX569255c43b04ad7eb7748e62f6edb932",
     customUpdate: process.env.TWILIO_CUSTOM_UPDATE_SID || "HX9e8dda73df6c4eae5c47de7fe132f59a",
+    hindiAdmissionSurvey: process.env.TWILIO_HINDI_SURVEY_SID || "HX48e29a8d7d88f18b1fdc1f9f48b46fb2",
+    imageBroadcast: process.env.TWILIO_IMAGE_BROADCAST_SID || "HX43813b7d0756f1c5737841b97aab321c",
+    videoBroadcast: process.env.TWILIO_VIDEO_BROADCAST_SID || "HX20d8a36374e0c714eab899629ec2449d",
     marketingBatchInvite: process.env.TWILIO_MARKETING_BATCH_INVITE_SID || "HXceaecf7b1fb09d5b655e253c4173c9f7",
     acstRegistration: process.env.TWILIO_ACST_REGISTRATION_SID || "HX5f9b2ca863e76d4afe7074b8a2fbc8e9",
     yksatRegistration: process.env.TWILIO_YKSAT_REGISTRATION_SID || "HXc4e44084feaa6c58baec56380fdeb818",
@@ -1631,8 +1634,11 @@ async function sendTwilioTextMessage(to, body, channel = "sms", templateOptions 
                 ? templateOptions.contentVariables
                 : JSON.stringify(templateOptions.contentVariables);
         }
-    } else if (body) {
-        payload.Body = body;
+    } else {
+        if (body) payload.Body = body;
+        if (templateOptions?.mediaUrl) {
+            payload.MediaUrl = String(templateOptions.mediaUrl).trim();
+        }
     }
 
     const form = new URLSearchParams(payload);

@@ -22,6 +22,8 @@ import {
   Clock3,
   DoorClosed,
   DoorOpen,
+  Eye,
+  EyeOff,
   GraduationCap,
   LogOut,
   RefreshCw,
@@ -209,6 +211,7 @@ function LoginScreen({ onLogin }) {
   });
   const [direction, setDirection] = useState("from-right");
   const [transitioning, setTransitioning] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const selectRole = (role) => {
     if (role === selectedRole || busy || transitioning) return;
@@ -356,14 +359,25 @@ function LoginScreen({ onLogin }) {
                 </label>
                 <label>
                   Password
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    placeholder="Enter Your Password"
-                    autoComplete="current-password"
-                    required
-                  />
+                  <div className="password-input-wrap">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      placeholder="Enter Your Password"
+                      autoComplete="current-password"
+                      required
+                    />
+                    <button
+                      type="button"
+                      className="password-eye-btn"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      title={showPassword ? "Hide password" : "Show password"}
+                    >
+                      {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                    </button>
+                  </div>
                 </label>
               </>
             )}

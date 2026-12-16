@@ -4,6 +4,8 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
+  Eye,
+  EyeOff,
   KeyRound,
   Mail,
   Phone,
@@ -35,6 +37,7 @@ export default function FacultyManagement({ accessToken, showNotice }) {
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState("");
   const [form, setForm] = useState({ fullName: "", email: "", password: "", mobile: "", subjects: "" });
+  const [showInitialPassword, setShowInitialPassword] = useState(false);
   const [createdCredentials, setCreatedCredentials] = useState(null);
   const [copied, setCopied] = useState(false);
 
@@ -241,15 +244,26 @@ export default function FacultyManagement({ accessToken, showNotice }) {
 
           <label>
             Initial password
-            <input
-              type="text"
-              minLength={8}
-              autoComplete="new-password"
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-              placeholder="Set initial password (min 8 characters)"
-              required
-            />
+            <div className="password-input-wrap">
+              <input
+                type={showInitialPassword ? "text" : "password"}
+                minLength={8}
+                autoComplete="new-password"
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                placeholder="Set initial password (min 8 characters)"
+                required
+              />
+              <button
+                type="button"
+                className="password-eye-btn"
+                onClick={() => setShowInitialPassword((prev) => !prev)}
+                aria-label={showInitialPassword ? "Hide password" : "Show password"}
+                title={showInitialPassword ? "Hide password" : "Show password"}
+              >
+                {showInitialPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
           </label>
 
           <label>
